@@ -2,12 +2,12 @@ import { chromium, expect } from '@playwright/test';
 
 const rawUrl = process.argv[2];
 if (!rawUrl) {
-  throw new Error('Usage: node scripts/check-live-demo.mjs https://finnskyyy.github.io/learnllm-demo/');
+  throw new Error('Usage: node scripts/check-live-demo.mjs https://finnskyyy.github.io/learnllm/');
 }
 
 const appUrl = new URL(rawUrl);
-if (!appUrl.pathname.endsWith('/learnllm-demo/')) {
-  throw new Error(`Open the app directly at its /learnllm-demo/ path. Received ${appUrl.pathname}`);
+if (!appUrl.pathname.endsWith('/learnllm/')) {
+  throw new Error(`Open the app directly at its /learnllm/ path. Received ${appUrl.pathname}`);
 }
 const assetPrefix = new URL('./assets/', appUrl).pathname;
 const browser = await chromium.launch();
