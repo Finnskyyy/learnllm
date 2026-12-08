@@ -114,6 +114,57 @@ function parameterArrays(parameters: ModelParameters): Float64Array[] {
   return arrays;
 }
 
+function copyParameters(parameters: ModelParameters): ModelParameters {
+  const copyMatrix = (matrix: Matrix): Matrix => ({
+    rows: matrix.rows,
+    columns: matrix.columns,
+    data: new Float64Array(matrix.data),
+  });
+  const copyLinear = (linear: LinearParameters): LinearParameters => ({
+    weight: copyMatrix(linear.weight),
+    bias: new Float64Array(linear.bias),
+  });
+  const copyNorm = (norm: LayerNormParameters): LayerNormParameters => ({
+    scale: new Float64Array(norm.scale),
+    bias: new Float64Array(norm.bias),
+  });
+  const copyBlock = (block: TransformerBlockParameters): TransformerBlockParameters => ({
+    attentionNorm: copyNorm(block.attentionNorm),
+    query: copyLinear(block.query),
+    key: copyLinear(block.key),
+    value: copyLinear(block.value),
+    attentionOutput: copyLinear(block.attentionOutput),
+    mlpNorm: copyNorm(block.mlpNorm),
+    mlpIn: copyLinear(block.mlpIn),
+    mlpOut: copyLinear(block.mlpOut),
+  });
+  return {
+    tokenEmbedding: copyMatrix(parameters.tokenEmbedding),
+    positionEmbedding: copyMatrix(parameters.positionEmbedding),
+    blocks: parameters.blocks.map(copyBlock),
+    finalNorm: copyNorm(parameters.finalNorm),
+    output: copyLinear(parameters.output),
+  };
+}
+
+export function applySgdUpdate(
+  model: TransformerModel,
+  gradients: ModelParameters,
+  learningRate: number,
+): TransformerModel {
+  const parameters = copyParameters(model.parameters);
+  const parameterGroups = parameterArrays(parameters);
+  const gradientGroups = parameterArrays(gradients);
+  for (let group = 0; group < parameterGroups.length; group += 1) {
+    const values = parameterGroups[group]!;
+    const groupGradients = gradientGroups[group]!;
+    for (let index = 0; index < values.length; index += 1) {
+      values[index] = values[index]! - learningRate * groupGradients[index]!;
+    }
+  }
+  return { seed: model.seed, parameters };
+}
+
 function addMatricesInPlace(target: Matrix, source: Matrix): void {
   for (let index = 0; index < target.data.length; index += 1) {
     target.data[index] = target.data[index]! + source.data[index]!;

@@ -4,9 +4,11 @@ import {
   generate,
   MODEL_DIMENSIONS,
   type GenerationStep,
+  type TransformerModel,
 } from './model.js';
 import { copy } from './copy.js';
 import { loadPretrainedModel } from './pretrained.js';
+import { SlowMotionTraining } from './SlowMotionTraining.js';
 import { decode, tokenize, type Tokenization } from './tokenizer.js';
 import { TRAINING_EXCHANGES } from './training.js';
 import { TraceInspector } from './inspector/TraceInspector.js';
@@ -15,6 +17,7 @@ import { TokenizersComparison } from './TokenizersComparison.js';
 interface ChatTurn {
   prompt: string;
   tokenization: Tokenization;
+  model: TransformerModel;
   reply: string;
   known: boolean;
   ended: boolean;
@@ -26,24 +29,28 @@ interface PendingReply {
   promptTokenIds: number[];
   generatedTokenIds: number[];
   turnIndex: number;
+  model: TransformerModel;
 }
 
-const model = loadPretrainedModel();
+const pretrainedModel = loadPretrainedModel();
 const MAX_REPLY_TOKENS = 64;
-const example = TRAINING_EXCHANGES[0]!;
-const exampleInput = `user: ${example.user}\nbot: `;
-const exampleTokenization = tokenize(exampleInput);
-const exampleGeneration = generate(model, exampleTokenization.tokenIds);
-const initialTurn: ChatTurn = {
-  prompt: example.user,
-  tokenization: exampleTokenization,
-  reply: exampleGeneration.generatedText.replace(/\n$/, ''),
-  known: true,
-  ended: exampleGeneration.stoppedOnNewline,
-  replyLimitReached: !exampleGeneration.stoppedOnNewline
-    && exampleGeneration.generatedTokenIds.length >= MAX_REPLY_TOKENS,
-  prediction: exampleGeneration.steps[0] ?? null,
-};
+
+function createInitialTurn(model: TransformerModel): ChatTurn {
+  const example = TRAINING_EXCHANGES[0]!;
+  const tokenization = tokenize(`user: ${example.user}\nbot: `);
+  const generation = generate(model, tokenization.tokenIds);
+  return {
+    prompt: example.user,
+    tokenization,
+    model,
+    reply: generation.generatedText.replace(/\n$/, ''),
+    known: true,
+    ended: generation.stoppedOnNewline,
+    replyLimitReached: !generation.stoppedOnNewline
+      && generation.generatedTokenIds.length >= MAX_REPLY_TOKENS,
+    prediction: generation.steps[0] ?? null,
+  };
+}
 
 function predictionCharacter(character: string): string {
   if (character === '\n') return copy.newlineLabel;
@@ -57,9 +64,20 @@ function formatProbability(probability: number): string {
 
 export function App() {
   const [draft, setDraft] = useState('');
-  const [turns, setTurns] = useState<ChatTurn[]>([initialTurn]);
+  const [activeModel, setActiveModel] = useState(pretrainedModel);
+  const [activeModelDescription, setActiveModelDescription] = useState('shipped pretrained model');
+  const [turns, setTurns] = useState<ChatTurn[]>(() => [createInitialTurn(pretrainedModel)]);
   const [pendingReply, setPendingReply] = useState<PendingReply | null>(null);
   const [selectedTurnIndex, setSelectedTurnIndex] = useState(0);
+
+  function replaceActiveModel(model: TransformerModel, description: string) {
+    setActiveModel(model);
+    setActiveModelDescription(description);
+    setTurns([createInitialTurn(model)]);
+    setSelectedTurnIndex(0);
+    setPendingReply(null);
+    setDraft('');
+  }
 
   function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -74,6 +92,7 @@ export function App() {
     setTurns((current) => [...current, {
       prompt,
       tokenization,
+      model: activeModel,
       reply: '',
       known,
       ended: false,
@@ -84,6 +103,7 @@ export function App() {
       promptTokenIds: tokenization.tokenIds,
       generatedTokenIds: [],
       turnIndex,
+      model: activeModel,
     });
     setSelectedTurnIndex(turnIndex);
     setDraft('');
@@ -101,6 +121,7 @@ export function App() {
       promptTokenIds: turn.tokenization.tokenIds,
       generatedTokenIds: [],
       turnIndex,
+      model: turn.model,
     });
   }
 
@@ -108,7 +129,7 @@ export function App() {
     if (!pendingReply) return;
 
     const result = generate(
-      model,
+      pendingReply.model,
       [...pendingReply.promptTokenIds, ...pendingReply.generatedTokenIds],
       { maxNewTokens: 1 },
     );
@@ -295,7 +316,7 @@ export function App() {
 
             <div className="model-stats" aria-label={copy.modelDetails}>
               <div className="model-stat">
-                <span className="stat-value">{countParameters(model).toLocaleString('en-US')}</span>
+                <span className="stat-value">{countParameters(activeModel).toLocaleString('en-US')}</span>
                 <span className="stat-label">{copy.parameterLabel}</span>
               </div>
               <div className="model-stat">
@@ -312,8 +333,13 @@ export function App() {
         <TraceInspector
           contextTokenIds={selectedTurn.prediction?.contextTokenIds ?? selectedTurn.tokenization.tokenIds}
           inputText={selectedTurn.tokenization.originalText}
-          model={model}
+          model={selectedTurn.model}
           prediction={selectedTurn.prediction}
+        />
+        <SlowMotionTraining
+          activeModel={activeModel}
+          activeModelDescription={activeModelDescription}
+          onModelChange={replaceActiveModel}
         />
         <TokenizersComparison />
       </main>
