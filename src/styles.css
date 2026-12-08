@@ -217,6 +217,7 @@ body {
 .slow-motion-phase-content { min-height: 192px; margin-top: 17px; padding: 20px 21px; border: 1px solid #ecece7; border-radius: 13px; background: linear-gradient(145deg, #fff 10%, #fcfcf8 100%); }
 .slow-motion-phase-content h3 { margin: 0 0 8px; color: #303b37; font-family: 'Avenir Next', 'Segoe UI', sans-serif; font-size: 16px; letter-spacing: -.02em; }
 .slow-motion-phase-content p { margin: 0 0 13px; color: #78817b; font-size: 11px; line-height: 1.6; }
+.slow-motion-phase-content p.slow-motion-phase-explanation { color: #53635a; font-size: 13px; line-height: 1.7; }
 .slow-motion-context { display: flex; align-items: center; gap: 13px; }
 .slow-motion-context span, .slow-motion-values dt { color: #818a84; font-size: 10px; }
 .slow-motion-context code { padding: 6px 9px; border-radius: 6px; background: #f3f4f0; color: #476254; font-family: SFMono-Regular, Menlo, monospace; font-size: 10px; }
@@ -241,6 +242,7 @@ body {
   .slow-motion-header { flex-direction: column; gap: 13px; }
   .slow-motion-training h2 { font-size: 22px; }
   .slow-motion-phase-content { min-height: 205px; padding: 16px 14px; }
+  .slow-motion-phase-content p.slow-motion-phase-explanation { font-size: 12px; }
   .slow-motion-values { gap: 18px; }
   .slow-motion-equation output { font-size: 9px; }
 }

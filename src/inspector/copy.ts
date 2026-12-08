@@ -29,6 +29,26 @@ export const inspectorCopy = Object.freeze({
   tokenLookup: (tokenId: number) => `Token ID ${tokenId} selects the learned token row.`,
   positionLookup: (position: number) =>
     `Position ${position} selects a learned position vector. The model adds it to the token vector before layer 1.`,
+  inputStationExplanations: Object.freeze({
+    text: Object.freeze({
+      beginner: 'The first box is the full conversation text sent for this turn, including the user: and bot: labels. The second box only lowercases it; unsupported characters can still appear there and are listed under Discarded characters. This model keeps only 34 known characters, so the ordered list below shows which characters remain. If more than 64 supported characters remain, the context strip above shows only the latest 64 that the model reads.',
+      advanced: 'The original field is the turn’s formatted text, including the user: and bot: labels. Normalization lowercases but does not filter: unsupported characters can remain in that field and are listed as discarded. Tokenization removes them and maps retained characters through the 34-entry vocabulary. The token and ID stations show the full turn; forward inference reads only the last 64 tokens, shown in the context strip.',
+    }),
+    tokens: Object.freeze({
+      beginner: 'A token is one piece of text the model processes; here, each supported character is one token. Each chip pairs a character with its token ID, the number that looks up that character’s learned values. This list keeps the order of every supported character in the full turn, including its user: and bot: labels; repeated characters can share an ID but appear at different places. If there are over 64 tokens, the context strip above shows only the last 64 the model reads.',
+      advanced: 'Character tokenization maps each retained vocabulary character to its integer ID, preserving sequence order. Read each chip as (character, ID); repeated characters share an ID but occupy distinct positions. This list covers the full formatted turn, while the model uses at most the last 64 tokens shown in the context strip. That ordered ID sequence indexes token rows and is combined with position vectors before layer 1.',
+    }),
+    tokenIds: Object.freeze({
+      beginner: 'Each code is a token ID: a fixed number for a character type, so repeated characters keep the same ID. The number beside it is the place in the full turn, counted from 1. This station lists all of the turn, but the context strip above is the actual model input and shows at most the last 64 tokens. The model counts context positions from 0 at the beginning of that strip; it selects the position vector, while the token ID selects the character vector.',
+      advanced: 'Each code is a vocabulary index that starts at 0; the left-hand count is the place in the full formatted turn, counted from 1. Repeated characters can share an ID while occupying different places. Forward inference keeps at most the last 64 tokens, shown in the context strip, and indexes position embeddings from 0 at the start of that effective context. Token IDs index token-embedding rows; context positions index position-embedding rows.',
+    }),
+    embeddings: Object.freeze({
+      beginner: 'An embedding, or vector, is a learned ordered list of 16 numbers. The selected place is a position in the current context strip, which starts at the latest 64 tokens if the full turn is longer; the model counts from 0 there. Its token ID picks the character’s token vector and its context position picks a position vector, so the same character can have a different input at another place. The first two heatmap rows show those inputs; the third row adds them dimension by dimension. The selected-dimension readout shows both numbers and their sum, which is the input to layer 1.',
+      advanced: 'At the selected position, the token ID indexes a 16-value token-embedding row and the zero-based context position indexes a 16-value position-embedding row; context positions start at zero in the effective input, which is the last 64 tokens for a longer turn. Thus one token can have a different input at each position. For each dimension j, embedding[position, j] = tokenEmbedding[tokenId, j] + positionEmbedding[position, j]. The first, second, and third heatmap rows show those operands and their sum; the selected-dimension readout prints them. This sum is the input row to layer 1.',
+    }),
+  }),
+  embeddingColumnEquation: (dimension: number, tokenValue: string, positionValue: string, addedValue: string) =>
+    `Dimension ${dimension}: Token vector ${tokenValue} + Position vector ${positionValue} = Added vectors ${addedValue}`,
   logits: 'Next-character logits',
   finalNormalized: 'Final layer-normalized hidden vector',
   finalContextPosition: (position: number) => `Final context position ${position}`,
@@ -74,7 +94,7 @@ export const inspectorCopy = Object.freeze({
   replayWithSettings: 'Replay with these settings',
   embeddingHeatmap: 'Embedding heatmap',
   heatmapColorScale: 'Heatmap color scale',
-  heatmapHelp: 'Select a cell with a pointer, or use the arrow keys after focusing the heatmap.',
+  heatmapHelp: 'Select a cell with a pointer or arrow keys. The equation below compares both input rows with their sum for the same dimension.',
   negative: 'negative',
   zero: 'zero',
   positive: 'positive',

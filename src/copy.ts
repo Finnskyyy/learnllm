@@ -31,8 +31,8 @@ export const copy = Object.freeze({
         target: 'input-embedding',
         title: 'Input becomes embeddings',
         description: Object.freeze({
-          beginner: 'Follow a character to its token ID and learned embedding row.',
-          advanced: 'Inspect the token ID lookup and the learned vector added for each input character.',
+          beginner: 'Select a character in the context strip above. Its number, called a token ID, picks a learned list of numbers; its place picks another. The first two heatmap rows show these inputs, and the third adds them before layer 1.',
+          advanced: 'Select a context token and compare its learned 16-value token vector, 16-value position vector, and their element-wise sum, the input to layer 1.',
         }),
       }),
       Object.freeze({
@@ -55,8 +55,8 @@ export const copy = Object.freeze({
         target: 'slow-motion',
         title: 'Watch one weight learn',
         description: Object.freeze({
-          beginner: 'Step through a guess, how far it is from the expected character, and the change to one weight.',
-          advanced: 'Step through a prediction, its cross-entropy loss, gradient, and one SGD weight update.',
+          beginner: 'Reset to seed 1337 to unlock the five phases. At “user: hello / bot:”, compare the guess with expected “h”, follow the full hello → hi! example’s average error back to one weight, then see its effect on the next guess.',
+          advanced: 'Reset to seed 1337, then trace hello → hi!: mean loss over 20 shifted targets, one output-weight gradient, the 0.01 × gradient update, and a fresh prediction from the same “user: hello / bot:” prompt.',
         }),
       }),
       Object.freeze({
@@ -139,23 +139,42 @@ export const copy = Object.freeze({
       'SGD update',
       'New prediction',
     ]),
+    phaseExplanations: Object.freeze([
+      Object.freeze({
+        beginner: 'The starting model reads “user: hello / bot:” and uses its learned weights (numbers) to score possible next characters. The panel shows its most likely next character and that guess’s estimated chance, called its probability. The example expects “h”. Compare them before changing any weights; Loss checks the whole exchange next.',
+        advanced: 'Run the current model on the prompt “user: hello / bot:”; after Reset, this is the seeded model. Its output layer produces 34 logits, and softmax turns them into a probability for each character. This panel shows the highest-probability character and its probability; the separate target is “h”. Loss next checks the full exchange, not just this one prediction.',
+      }),
+      Object.freeze({
+        beginner: 'For each character after the first in the shown “user: hello ↵ bot: hi! ↵” sequence, the model tries to predict the next one. Cross-entropy is a penalty: it grows when the expected character gets a small probability. This screen averages that penalty over 20 next-character targets before changing any weight; Backward pass uses that average to find which weights can reduce it.',
+        advanced: 'For the displayed 21-character training sequence “user: hello ↵ bot: hi! ↵”, the model reads the first 20 characters and predicts the following character at each position. The displayed loss is mean negative log probability of those 20 targets across the 34-character vocabulary. It is the scalar objective before any update; Backward pass differentiates this same mean.',
+      }),
+      Object.freeze({
+        beginner: 'The loss is the score for the whole example. A gradient is a signed sensitivity: it tells whether a small increase in one weight would raise or lower the average loss. The value below is the gradient for one output weight, not a probability. Stochastic gradient descent (SGD) uses the opposite direction when it changes the weight in the next phase.',
+        advanced: 'Differentiate the scalar mean loss with respect to the selected element of the output-weight matrix, a 34 × 16 matrix: its row selects an output character and its column selects one of the model’s 16 hidden components. The displayed ∂L/∂w is this element’s gradient. A positive value means increasing it locally raises loss; SGD subtracts the gradient times the learning rate. This value comes from the same 20 targets shown in Loss.',
+      }),
+      Object.freeze({
+        beginner: 'Choose an output character and one of the model’s 16 internal numbers to inspect an output weight, a learned connection from that number to the character’s score. Those internal numbers are the model’s hidden representation of what it has read. A gradient measures how the average loss would move as this weight changes. The SGD (stochastic gradient descent) rule subtracts this gradient times a learning rate: here, 0.01 sets the size of the step toward lower average loss. The final value is read from the updated model to check the arithmetic, and that model feeds New prediction.',
+        advanced: 'For the selected output-weight row and hidden component, the panel reads the old weight from the starting model and ∂L/∂w from the displayed mean loss. One SGD step computes w_new = w_old − 0.01 × ∂L/∂w (learning rate η = 0.01); the value read back from the updated parameter must match this arithmetic. The same gradient rule updates every parameter, and the resulting model feeds the next prediction.',
+      }),
+      Object.freeze({
+        beginner: 'After one stochastic gradient descent (SGD) step—a small weight change guided by the example’s average error—the model reads the same context “user: hello / bot:” again. The panel shows the most likely next character and its probability, the model’s estimated chance for that character. Compare with Prediction to see the immediate effect of one weight change; the loss measured the whole exchange.',
+        advanced: 'Run the one-step updated model on the same prompt “user: hello / bot:” and compare the new argmax and its softmax probability with Prediction. This isolates the immediate effect of one SGD step on the displayed next-character distribution; the training objective itself was averaged across all 20 targets in the exchange.',
+      }),
+    ]),
     phaseNavigation: 'Training phases',
     contextLabel: 'Context',
     predictionLabel: 'Model prediction',
     targetLabel: 'Training target',
     probabilityLabel: 'Probability',
-    lossDetail: 'Cross-entropy averaged over the next-character targets in the hello → hi! exchange.',
     targetCount: (count: number) => `Averaged over ${count} shifted next-character targets; each character after the first is one target.`,
     lossOutputLabel: 'Example loss',
     lossPrefix: 'Cross-entropy:',
-    gradientDetail: 'Backpropagation gives this selected output weight a gradient of',
     selectedGradientLabel: 'Selected weight gradient',
     gradientFormula: (character: string, component: number) =>
       `∂L/∂w for output.weight[${character}, ${component}]:`,
     weightCharacter: 'Output character',
     hiddenComponent: 'Hidden component',
     updateTitle: 'Actual SGD update',
-    updateDetail: 'SGD updates each parameter using its gradient from this same loss. Select one output weight to check its arithmetic.',
     updateEquation: 'old weight − learning rate × gradient = new weight',
     weightUpdateArithmetic: 'Weight update arithmetic',
     updatedValueLabel: 'Value read from the updated model',
