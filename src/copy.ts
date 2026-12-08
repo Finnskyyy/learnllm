@@ -31,7 +31,7 @@ export const copy = Object.freeze({
         target: 'input-embedding',
         title: 'Input becomes embeddings',
         description: Object.freeze({
-          beginner: 'Select a character in the context strip above. Its number, called a token ID, picks a learned list of numbers; its place picks another. The first two heatmap rows show these inputs, and the third adds them before layer 1.',
+          beginner: 'Select a character in Current model context. Its number, called a token ID, picks a learned list of numbers; its place picks another. The first two heatmap rows show these inputs, and the third adds them before layer 1.',
           advanced: 'Select a context token and compare its learned 16-value token vector, 16-value position vector, and their element-wise sum, the input to layer 1.',
         }),
       }),
@@ -39,15 +39,15 @@ export const copy = Object.freeze({
         target: 'attention',
         title: 'Attention reads the context',
         description: Object.freeze({
-          beginner: 'The highlighted station is Layer 1. Choose “Causal mask” in the Layer computation step selector, then choose a middle query position and a later key in the controls below the heatmap. The example shows why the model hides future characters: during training, looking ahead would give away the character it must predict. Then choose “Attended heads” to follow how attention weights combine value numbers. Continue through the projection, residual additions and feed-forward steps: Layer 1 sends its updated rows to Layer 2, whose output goes to final normalization and next-character scores.',
-          advanced: 'In the highlighted Layer 1 station, choose “Causal mask” in the Layer computation step selector. Select a head, query and future key in the controls below the heatmap, then trace the four q×k products, their sum, division by √4 and the mask to the displayed −∞ score and zero softmax weight. Then choose “Attended heads” to inspect zᵢ = Σⱼ aᵢⱼvⱼ, follow W_Ozᵢ + b_O into the attention residual, and trace the 16→64→16 feed-forward path into its residual output. Layer 1 sends its context-length × 16 output matrix to Layer 2; Layer 2 sends its output to final normalization and the next-character projection.',
+          beginner: 'The highlighted station is Layer 1. Choose “Causal mask” in the Layer computation step selector, then use the query and key controls in “Selected query · key arithmetic” to choose a middle query and later key. The example shows why the model hides future characters: during training, looking ahead would give away the character it must predict. Then choose “Attended heads” to follow how attention weights combine value numbers. Continue through the projection, residual additions and feed-forward steps: Layer 1 sends its updated rows to Layer 2, whose output goes to final normalization and next-character scores.',
+          advanced: 'In the highlighted Layer 1 station, choose “Causal mask” in the Layer computation step selector. Select a head, query and future key with the controls in “Selected query · key arithmetic,” then trace the four q×k products, their sum, division by √4 and the mask to the displayed −∞ score and zero softmax weight. Then choose “Attended heads” to inspect zᵢ = Σⱼ aᵢⱼvⱼ, follow W_Ozᵢ + b_O into the attention residual, and trace the 16→64→16 feed-forward path into its residual output. Layer 1 sends its context-length × 16 output matrix to Layer 2; Layer 2 sends its output to final normalization and the next-character projection.',
         }),
       }),
       Object.freeze({
         target: 'probabilities-selection',
         title: 'Probabilities drive selection',
         description: Object.freeze({
-          beginner: 'Logits station starts with the final normalized vector: 16 numbers from the last context position become a score for each character. In Probabilities, trace a character through the recorded temperature, shifted exponential, and division by the displayed sum. Selection shows whether this turn takes the top chance or samples from all chances; the chosen character then joins the context for the next prediction.',
+          beginner: 'In Logits, 16 numbers representing the last character the model read become a score for each possible character. In Probabilities, follow one score as this turn’s temperature changes its effect, then see it become a positive amount; dividing that amount by the displayed total gives its chance. Selection shows whether this turn takes the highest chance or samples across all chances. The chosen character joins the text for the next prediction.',
           advanced: 'From the final context vector h, the output layer computes z[k] = Wout[k] · h + b[k] for 34 characters. In Probabilities, follow p[k] = exp(z[k] / T - m) / S using this turn’s temperature T, shared maximum m, and normalization sum S. Selection applies this turn’s greedy or seeded-sampling rule, then appends the chosen token to context for the next prediction.',
         }),
       }),
@@ -99,6 +99,7 @@ export const copy = Object.freeze({
   predictionTitle: 'Next character',
   chatExplanation: Object.freeze({
     region: 'Chat learning explanation',
+    unselectedTurnHint: 'Select an Inspect prediction control to read the saved result and explanation for that step.',
     waiting: Object.freeze({
       beginner: 'No character has been emitted yet. The user message is the text the model can read. Choose “Next character” to see which character the model chooses from its set of 34 characters. It adds that character to the text it reads for the next choice.',
       advanced: 'The current context ends with the prompt and bot marker; no output token has been selected yet. Choose “Next character” to score the 34-character vocabulary and select one token using this turn’s decoding strategy.',
@@ -107,11 +108,12 @@ export const copy = Object.freeze({
       character: string,
       strategy: 'greedy' | 'sample',
       ended: boolean,
+      contextLength: number,
     ) => Object.freeze({
       beginner: ended
-        ? `The model chose the end-of-reply newline shown below, so this reply is complete. Its earlier character choices are shown in the reply and prediction history.`
+        ? `The model chose the end-of-reply newline in this reply, so it is complete. Its earlier character choices remain in the reply and prediction history.`
         : `The prediction panel shows the choices for this step and the one the model picked: “${character}”. The reply includes it. For the next step, it joins the text the model can read.`,
-      advanced: `For this step, the model reads up to the latest 128 characters of chat text shown above. Its two transformer blocks assign a logit to each of the 34 characters, and softmax converts those scores to probabilities. ${strategy === 'greedy' ? 'Greedy decoding chooses the highest-probability character.' : 'Sampling chooses from that probability distribution.'} The panel shows the most likely and chosen characters with the top three probabilities.${ended ? ' The chosen newline marks the end of the reply.' : ` The chosen character “${character}” is appended to the context used by the next prediction.`}`,
+      advanced: `For this step, the model uses up to the latest ${contextLength} supported characters from the prompt and generated prefix. Its two transformer blocks update the hidden representation at each context position; final normalization and a learned output projection compute a logit for each of the 34 characters, and softmax converts those scores to probabilities. ${strategy === 'greedy' ? 'Greedy decoding chooses the highest-probability character.' : 'Sampling chooses from that probability distribution.'} The panel shows the most likely and chosen characters with the top three probabilities.${ended ? ' The chosen newline marks the end of the reply.' : ` The chosen character “${character}” is appended to the context used by the next prediction.`}`,
     }),
   }),
   mostLikelyChoice: 'Most likely',

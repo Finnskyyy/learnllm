@@ -148,25 +148,37 @@ export function TraceInspector({
   const selectedPrediction = prediction
     ? temperatureDistribution[prediction.selectedTokenId]
     : undefined;
-  const stationExplanation = selectedStation === 'Text'
-    ? inspectorCopy.inputStationExplanations.text[level]
-    : selectedStation === 'Tokens'
-      ? inspectorCopy.inputStationExplanations.tokens[level]
-      : selectedStation === 'Token IDs'
-        ? inspectorCopy.inputStationExplanations.tokenIds[level]
-        : selectedStation === 'Embeddings'
-          ? inspectorCopy.inputStationExplanations.embeddings[level]
-          : selectedStation === 'Logits'
-            ? inspectorCopy.outputStationExplanations.logits[level]
-            : selectedStation === 'Probabilities'
-              ? inspectorCopy.outputStationExplanations.probabilities[level]
-              : selectedStation === 'Selection'
-                ? inspectorCopy.outputStationExplanations.selection(
-                  settings.strategy,
-                  selectedPrediction ? visibleCharacter(selectedPrediction.character) : null,
-                  selectedPrediction?.character === '\n',
-                )[level]
-                : null;
+  let stationExplanation: string | null = null;
+  switch (selectedStation) {
+    case 'Text':
+      stationExplanation = inspectorCopy.inputStationExplanations.text[level];
+      break;
+    case 'Tokens':
+      stationExplanation = inspectorCopy.inputStationExplanations.tokens[level];
+      break;
+    case 'Token IDs':
+      stationExplanation = inspectorCopy.inputStationExplanations.tokenIds[level];
+      break;
+    case 'Embeddings':
+      stationExplanation = inspectorCopy.inputStationExplanations.embeddings[level];
+      break;
+    case 'Logits':
+      stationExplanation = inspectorCopy.outputStationExplanations.logits[level];
+      break;
+    case 'Probabilities':
+      stationExplanation = inspectorCopy.outputStationExplanations.probabilities[level];
+      break;
+    case 'Selection':
+      stationExplanation = inspectorCopy.outputStationExplanations.selection(
+        settings.strategy,
+        selectedPrediction ? visibleCharacter(selectedPrediction.character) : null,
+        selectedPrediction?.character === '\n',
+      )[level];
+      break;
+    case 'Layer 1':
+    case 'Layer 2':
+      break;
+  }
 
   useEffect(() => {
     setSelectedPosition(0);

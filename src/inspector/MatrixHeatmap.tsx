@@ -9,6 +9,7 @@ interface MatrixHeatmapProps {
   columnName: string;
   helpText: string;
   onSelectionChange?: (cell: SelectedCell) => void;
+  selectedCell?: SelectedCell;
 }
 
 interface SelectedCell {
@@ -35,10 +36,12 @@ export function MatrixHeatmap({
   columnName,
   helpText,
   onSelectionChange,
+  selectedCell: controlledSelectedCell,
 }: MatrixHeatmapProps) {
   const helpId = useId();
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [selectedCell, setSelectedCell] = useState<SelectedCell>({ row: 0, column: 0 });
+  const [internalSelectedCell, setInternalSelectedCell] = useState<SelectedCell>({ row: 0, column: 0 });
+  const selectedCell = controlledSelectedCell ?? internalSelectedCell;
   const canvasHeight = Math.min(480, Math.max(120, matrix.rows * 8));
   const maximum = Math.max(
     0.000001,
@@ -83,15 +86,20 @@ export function MatrixHeatmap({
   }, [matrix, canvasHeight, maximum, selectedCell]);
 
   useEffect(() => {
-    setSelectedCell((current) => ({
+    setInternalSelectedCell((current) => ({
       row: Math.max(0, Math.min(matrix.rows - 1, current.row)),
       column: Math.max(0, Math.min(matrix.columns - 1, current.column)),
     }));
   }, [matrix.rows, matrix.columns]);
 
   useEffect(() => {
-    onSelectionChange?.(selectedCell);
-  }, [onSelectionChange, selectedCell]);
+    if (!controlledSelectedCell) onSelectionChange?.(internalSelectedCell);
+  }, [controlledSelectedCell, internalSelectedCell, onSelectionChange]);
+
+  function updateSelection(next: SelectedCell) {
+    if (controlledSelectedCell) onSelectionChange?.(next);
+    else setInternalSelectedCell(next);
+  }
 
   function selectCell(clientX: number, clientY: number) {
     const canvas = canvasRef.current;
@@ -101,7 +109,7 @@ export function MatrixHeatmap({
       Math.floor(((clientX - bounds.left) / bounds.width) * matrix.columns)));
     const row = Math.max(0, Math.min(matrix.rows - 1,
       Math.floor(((clientY - bounds.top) / bounds.height) * matrix.rows)));
-    setSelectedCell({ row, column });
+    updateSelection({ row, column });
   }
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLCanvasElement>) {
@@ -114,10 +122,10 @@ export function MatrixHeatmap({
     const move = moves[event.key];
     if (!move) return;
     event.preventDefault();
-    setSelectedCell((current) => ({
-      row: Math.max(0, Math.min(matrix.rows - 1, current.row + move[0])),
-      column: Math.max(0, Math.min(matrix.columns - 1, current.column + move[1])),
-    }));
+    updateSelection({
+      row: Math.max(0, Math.min(matrix.rows - 1, selectedCell.row + move[0])),
+      column: Math.max(0, Math.min(matrix.columns - 1, selectedCell.column + move[1])),
+    });
   }
 
   return (

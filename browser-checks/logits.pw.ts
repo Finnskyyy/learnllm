@@ -8,7 +8,8 @@ test('explains logits and probabilities in both levels and guides the reader fro
   await tour.getByRole('button', { name: 'Next' }).click();
   await tour.getByRole('button', { name: 'Next' }).click();
   await expect(tour.getByRole('heading', { level: 2 })).toHaveText('Probabilities drive selection');
-  await expect(tour).toContainText('Logits station starts with the final normalized vector');
+  await expect(tour).toContainText('In Logits, 16 numbers representing the last character the model read');
+  await expect(tour).toContainText('dividing that amount by the displayed total gives its chance');
   const advanced = page.getByRole('radio', { name: 'Advanced' });
   await advanced.check();
   await expect(tour).toContainText('p[k] = exp(z[k] / T - m) / S');
@@ -44,7 +45,9 @@ test('explains logits and probabilities in both levels and guides the reader fro
 
   await page.getByRole('radio', { name: 'Beginner' }).check();
   await expect(detail.getByTestId('station-explanation'))
-    .toContainText('This step takes the 34 logits on Logits: scores for possible next characters, not chances yet');
+    .toContainText('Probabilities turn the 34 scores on Logits into chances for the next character');
+  await expect(detail.getByTestId('station-explanation'))
+    .toContainText('the exponential function, a curve that turns a score into a positive amount');
   await expect(probability).toHaveText(probabilityBeforeSwitch ?? '');
   await page.getByRole('radio', { name: 'Advanced' }).check();
   await expect(detail.getByTestId('station-explanation'))

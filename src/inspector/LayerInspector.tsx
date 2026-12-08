@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { MODEL_DIMENSIONS, type Matrix, type Tensor3D, type TransformerLayerTrace } from '../model.js';
 import { formatEightDecimalNumber } from '../number-format.js';
-import { layerInspectorCopy, type ExplanationByLevel } from './copy.js';
+import { layerInspectorCopy, type AttentionSelection, type ExplanationByLevel } from './copy.js';
 import { LayerStageSummary } from './LayerStageSummary.js';
 import { MatrixHeatmap } from './MatrixHeatmap.js';
 
@@ -39,20 +39,28 @@ function productsForQuery(
 
 export function LayerInspector({ layer, blockInput, selectedPosition, layerNumber }: LayerInspectorProps) {
   const [selectedStageId, setSelectedStageId] = useState<LayerStageId>('normalized-attention');
-  const [head, setHead] = useState(0);
-  const [queryPosition, setQueryPosition] = useState(selectedPosition);
-  const [keyPosition, setKeyPosition] = useState(0);
+  const [attentionSelection, setAttentionSelection] = useState<AttentionSelection>({
+    head: 0,
+    query: selectedPosition,
+    key: 0,
+  });
   const [heatmapCell, setHeatmapCell] = useState({ row: 0, column: 0 });
   const contextLength = layer.normalizedAttention.rows;
   const axes = layerInspectorCopy.matrixAxes;
-  const query = Math.max(0, Math.min(contextLength - 1, queryPosition));
-  const key = Math.max(0, Math.min(contextLength - 1, keyPosition));
+  const head = attentionSelection.head;
+  const query = Math.max(0, Math.min(contextLength - 1, attentionSelection.query));
+  const key = Math.max(0, Math.min(contextLength - 1, attentionSelection.key));
   const stage = layerInspectorCopy.stages.find(({ id }) => id === selectedStageId)
     ?? layerInspectorCopy.stages[0]!;
+  const usesQueryKeyAxes = ['raw-scores', 'scaled-scores', 'masked-scores', 'attention-weights']
+    .includes(selectedStageId);
 
   useEffect(() => {
-    setQueryPosition(Math.max(0, Math.min(contextLength - 1, selectedPosition)));
-    setKeyPosition((current) => Math.max(0, Math.min(contextLength - 1, current)));
+    setAttentionSelection((current) => ({
+      ...current,
+      query: Math.max(0, Math.min(contextLength - 1, selectedPosition)),
+      key: Math.max(0, Math.min(contextLength - 1, current.key)),
+    }));
   }, [contextLength, selectedPosition]);
 
   function stageMatrix(): { matrix: Matrix; rowName: string; columnName: string } {
@@ -99,6 +107,10 @@ export function LayerInspector({ layer, blockInput, selectedPosition, layerNumbe
   }
 
   const selectedMatrix = stageMatrix();
+  const matrixSelection = usesQueryKeyAxes
+    ? { row: query, column: key }
+    : undefined;
+  const selectedHeatmapCell = matrixSelection ?? heatmapCell;
   const width = MODEL_DIMENSIONS.width;
   const headWidth = MODEL_DIMENSIONS.headWidth;
   const headOffset = head * headWidth;
@@ -118,8 +130,8 @@ export function LayerInspector({ layer, blockInput, selectedPosition, layerNumbe
   const maskedScore = layer.attentionScores.data[scoreIndex] ?? 0;
   const attentionWeight = layer.attentionWeights.data[scoreIndex] ?? 0;
   const allowed = key <= query;
-  const clampedCellRow = Math.max(0, Math.min(selectedMatrix.matrix.rows - 1, heatmapCell.row));
-  const clampedCellColumn = Math.max(0, Math.min(selectedMatrix.matrix.columns - 1, heatmapCell.column));
+  const clampedCellRow = Math.max(0, Math.min(selectedMatrix.matrix.rows - 1, selectedHeatmapCell.row));
+  const clampedCellColumn = Math.max(0, Math.min(selectedMatrix.matrix.columns - 1, selectedHeatmapCell.column));
   const selectedCellLabel = `${selectedMatrix.rowName} ${clampedCellRow + 1} · ${selectedMatrix.columnName} ${clampedCellColumn + 1}`;
   const selectedCellValue = formatEightDecimalNumber(
     selectedMatrix.matrix.data[clampedCellRow * selectedMatrix.matrix.columns + clampedCellColumn] ?? 0,
@@ -128,12 +140,17 @@ export function LayerInspector({ layer, blockInput, selectedPosition, layerNumbe
   const componentProducts = products.map((product, component) =>
     `${formatEightDecimalNumber(queryValues[component] ?? 0)} × ${formatEightDecimalNumber(keyValues[component] ?? 0)} = ${formatEightDecimalNumber(product)}`,
   ).join('; ');
+  const onHeatmapSelectionChange = useCallback((cell: { row: number; column: number }) => {
+    if (usesQueryKeyAxes) {
+      setAttentionSelection((current) => ({ ...current, query: cell.row, key: cell.column }));
+    } else {
+      setHeatmapCell(cell);
+    }
+  }, [usesQueryKeyAxes]);
   let attentionDetail: ExplanationByLevel | undefined;
   if (selectedStageId === 'query-key-products') {
     attentionDetail = layerInspectorCopy.attentionArithmetic.componentProducts(
-      head + 1,
-      query + 1,
-      key + 1,
+      attentionSelection,
       componentProducts,
       formatEightDecimalNumber(rawScore),
       formatEightDecimalNumber(scaledScore),
@@ -142,25 +159,19 @@ export function LayerInspector({ layer, blockInput, selectedPosition, layerNumbe
     );
   } else if (selectedStageId === 'raw-scores') {
     attentionDetail = layerInspectorCopy.attentionArithmetic.rawScore(
-      head + 1,
-      query + 1,
-      key + 1,
+      attentionSelection,
       componentProducts,
       formatEightDecimalNumber(rawScore),
     );
   } else if (selectedStageId === 'scaled-scores') {
     attentionDetail = layerInspectorCopy.attentionArithmetic.scaledScore(
-      head + 1,
-      query + 1,
-      key + 1,
+      attentionSelection,
       formatEightDecimalNumber(rawScore),
       formatEightDecimalNumber(scaledScore),
     );
   } else if (selectedStageId === 'masked-scores') {
     attentionDetail = layerInspectorCopy.attentionArithmetic.maskedScore(
-      head + 1,
-      query + 1,
-      key + 1,
+      attentionSelection,
       formatEightDecimalNumber(scaledScore),
       allowed,
       formatEightDecimalNumber(maskedScore),
@@ -168,9 +179,7 @@ export function LayerInspector({ layer, blockInput, selectedPosition, layerNumbe
     );
   } else if (selectedStageId === 'attention-weights') {
     attentionDetail = layerInspectorCopy.attentionArithmetic.attentionWeight(
-      head + 1,
-      query + 1,
-      key + 1,
+      attentionSelection,
       formatEightDecimalNumber(maskedScore),
       allowed,
       formatEightDecimalNumber(attentionWeight),
@@ -231,10 +240,11 @@ export function LayerInspector({ layer, blockInput, selectedPosition, layerNumbe
         ariaLabel={layerInspectorCopy.valueHeatmap}
         columnName={selectedMatrix.columnName}
         helpText={layerInspectorCopy.heatmapHelp}
-        key={`${selectedStageId}-${head}-${query}`}
+        key={usesQueryKeyAxes ? selectedStageId : `${selectedStageId}-${head}-${query}`}
         matrix={selectedMatrix.matrix}
-        onSelectionChange={setHeatmapCell}
+        onSelectionChange={onHeatmapSelectionChange}
         rowName={selectedMatrix.rowName}
+        selectedCell={matrixSelection}
       />
 
       <section aria-label={layerInspectorCopy.arithmeticTitle} className="attention-arithmetic">
@@ -246,7 +256,7 @@ export function LayerInspector({ layer, blockInput, selectedPosition, layerNumbe
           <div className="attention-arithmetic-controls">
             <label className="layer-control">
               {layerInspectorCopy.attentionHead}
-              <select aria-label={layerInspectorCopy.attentionHead} onChange={(event) => setHead(Number(event.target.value))} value={head}>
+              <select aria-label={layerInspectorCopy.attentionHead} onChange={(event) => setAttentionSelection((current) => ({ ...current, head: Number(event.target.value) }))} value={head}>
                 {Array.from({ length: MODEL_DIMENSIONS.headCount }, (_, index) => (
                   <option key={index} value={index}>{layerInspectorCopy.head(index + 1)}</option>
                 ))}
@@ -254,7 +264,7 @@ export function LayerInspector({ layer, blockInput, selectedPosition, layerNumbe
             </label>
             <label className="layer-control">
               {layerInspectorCopy.queryPosition}
-              <select aria-label={layerInspectorCopy.queryPosition} onChange={(event) => setQueryPosition(Number(event.target.value))} value={query}>
+              <select aria-label={layerInspectorCopy.queryPosition} onChange={(event) => setAttentionSelection((current) => ({ ...current, query: Number(event.target.value) }))} value={query}>
                 {Array.from({ length: contextLength }, (_, index) => (
                   <option key={index} value={index}>{index + 1}</option>
                 ))}
@@ -262,7 +272,7 @@ export function LayerInspector({ layer, blockInput, selectedPosition, layerNumbe
             </label>
             <label className="layer-control">
               {layerInspectorCopy.keyPosition}
-              <select aria-label={layerInspectorCopy.keyPosition} onChange={(event) => setKeyPosition(Number(event.target.value))} value={key}>
+              <select aria-label={layerInspectorCopy.keyPosition} onChange={(event) => setAttentionSelection((current) => ({ ...current, key: Number(event.target.value) }))} value={key}>
                 {Array.from({ length: contextLength }, (_, index) => (
                   <option key={index} value={index}>{index + 1}</option>
                 ))}

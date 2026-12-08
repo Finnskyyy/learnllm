@@ -196,8 +196,8 @@ test('explains the first nine operations at both levels and keeps the selected a
     await expect(inspector.getByRole('button', { name: layer })).toHaveAttribute('aria-pressed', 'true');
     await expect(stage).toHaveValue('masked-scores');
     await expect(inspector.getByLabel('Attention head')).toHaveValue('1');
-    await expect(inspector.getByLabel('Query position').locator('option:checked')).toHaveText('1');
-    await expect(inspector.getByLabel('Key position').locator('option:checked')).toHaveText('2');
+    await expect(inspector.getByLabel('Query position').locator('option:checked')).toHaveText('2');
+    await expect(inspector.getByLabel('Key position').locator('option:checked')).toHaveText('3');
     await expect(cellLabel).toHaveText(maskedCellLabel ?? '');
     await expect(cellValue).toHaveText(maskedCellValue ?? '');
   }
@@ -295,4 +295,74 @@ test('the attention tour opens the causal-mask example and explains where to ins
   await expect(tour.locator('.first-visit-tour-copy')).toContainText('W_Ozᵢ + b_O');
   await expect(tour.locator('.first-visit-tour-copy')).toContainText('context-length × 16');
   await expect(inspector.getByTestId('layer-stage-explanation')).not.toBeEmpty();
+});
+
+test('keeps q/k heatmap, arithmetic controls, and mask explanation on the same pair', async ({ page }) => {
+  await page.goto('/');
+
+  const inspector = page.getByRole('region', { name: 'Trace inspector' });
+  await page.getByRole('region', { name: 'First-visit tour' })
+    .getByRole('button', { name: 'Dismiss tour' }).click();
+  await inspector.getByRole('button', { name: 'Layer 1' }).click();
+  const stage = inspector.getByLabel('Layer computation step');
+  await stage.selectOption('masked-scores');
+  const query = inspector.getByLabel('Query position');
+  const key = inspector.getByLabel('Key position');
+  const heatmap = inspector.getByLabel('Layer value heatmap');
+  const arithmetic = inspector.getByTestId('attention-stage-example');
+
+  await query.selectOption('0');
+  await key.selectOption('0');
+  const bounds = await heatmap.boundingBox();
+  expect(bounds).not.toBeNull();
+  await heatmap.click({
+    position: {
+      x: bounds!.width * 1.5 / 17,
+      y: bounds!.height / 34,
+    },
+  });
+
+  await expect(inspector.getByTestId('layer-heatmap-cell-label'))
+    .toHaveText('Query position 1 · Key position 2');
+  await expect(query.locator('option:checked')).toHaveText('1');
+  await expect(key.locator('option:checked')).toHaveText('2');
+  await expect(inspector.getByTestId('attention-mask-status')).toHaveText('Masked (future position)');
+  await expect(inspector.getByTestId('attention-final-score')).toHaveText('−∞');
+  await expect(inspector.getByTestId('attention-probability')).toHaveText('0.00000000');
+  await expect(arithmetic).toContainText('query position 1');
+  await expect(arithmetic).toContainText('future key position 2');
+  await expect(arithmetic).toContainText('becomes −∞');
+  await expect(arithmetic).toContainText('attention weight 0.00000000');
+
+  await page.getByRole('radio', { name: 'Advanced' }).check();
+  await expect(query.locator('option:checked')).toHaveText('1');
+  await expect(key.locator('option:checked')).toHaveText('2');
+  await expect(arithmetic).toContainText('query i=1');
+  await expect(arithmetic).toContainText('key j=2');
+  await expect(arithmetic).toContainText('S_masked=−∞');
+  await expect(arithmetic).toContainText('a[h,i,j]=0.00000000');
+
+  await query.selectOption('0');
+  await key.selectOption('0');
+  await heatmap.focus();
+  await heatmap.press('ArrowRight');
+  await expect(query.locator('option:checked')).toHaveText('1');
+  await expect(key.locator('option:checked')).toHaveText('2');
+  await expect(inspector.getByTestId('attention-mask-status')).toHaveText('Masked (future position)');
+
+  await heatmap.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await expect(query.locator('option:checked')).toHaveText('2');
+  await expect(key.locator('option:checked')).toHaveText('3');
+  await expect(inspector.getByTestId('attention-mask-status')).toHaveText('Masked (future position)');
+
+  await query.selectOption({ value: '2' });
+  await key.selectOption({ value: '1' });
+  await expect(query).toHaveValue('2');
+  await expect(key).toHaveValue('1');
+  await expect(inspector.getByTestId('layer-heatmap-cell-label'))
+    .toHaveText('Query position 3 · Key position 2');
+  await expect(inspector.getByTestId('attention-mask-status')).toHaveText('Allowed');
+  await expect(arithmetic).toContainText('query i=3');
+  await expect(arithmetic).toContainText('key j=2');
 });

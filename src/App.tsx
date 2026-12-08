@@ -91,6 +91,7 @@ function chatLearningExplanation(turn: ChatTurn, level: LearningLevel): string {
     predictionCharacter(character),
     turn.settings.strategy,
     character === '\n',
+    MODEL_DIMENSIONS.contextLength,
   )[level];
 }
 
@@ -373,12 +374,16 @@ export function App() {
                         </div>
                       </section>
                     )}
-                    <section
-                      aria-label={copy.chatExplanation.region}
-                      className="chat-learning-explanation"
-                    >
-                      <p>{chatLearningExplanation(turn, level)}</p>
-                    </section>
+                    {selectedTurnIndex === index
+                      ? (
+                        <section
+                          aria-label={copy.chatExplanation.region}
+                          className="chat-learning-explanation"
+                        >
+                          <p>{chatLearningExplanation(turn, level)}</p>
+                        </section>
+                      )
+                      : <p className="chat-learning-explanation-hint">{copy.chatExplanation.unselectedTurnHint}</p>}
                     {turn.known
                       ? <p className="turn-note known-note">{copy.knownPromptNote}</p>
                       : <p className="turn-note unfamiliar-note">{copy.unfamiliarPromptNote(TRAINING_EXCHANGES.length)}</p>}

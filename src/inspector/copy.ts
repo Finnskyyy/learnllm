@@ -1,3 +1,9 @@
+export interface AttentionSelection {
+  head: number;
+  query: number;
+  key: number;
+}
+
 export const inspectorCopy = Object.freeze({
   traceRegion: 'Trace inspector',
   title: 'Follow a prediction',
@@ -55,11 +61,11 @@ export const inspectorCopy = Object.freeze({
   finalNormalizedExplanation: 'The learned output projection applies its weights to this vector, then adds a learned bias to produce each logit.',
   outputStationExplanations: Object.freeze({
     logits: Object.freeze({
-      beginner: 'The final normalized vector above is an ordered list of 16 numbers from the last context position. Final normalization centers and rescales that list using its average and spread, then applies learned multipliers and offsets before the output layer uses it. For each of 34 characters, the output projection pairs the list with a row of learned weights (numbers adjusted during training), multiplies matching entries, adds the products, then adds a learned bias (an extra learned offset). The result is a logit, a score before probabilities. The rows below pair each score with a character and its token ID, the character’s place in the vocabulary. These scores feed into Probabilities for the selected turn and its saved model.',
-      advanced: 'At the final context position, the final layer-normalized hidden vector h has 16 components. The output projection uses W_out with 34 rows and 16 columns, plus a 34-value bias b. For token ID k, z[k] = sum over j=1..16 of W_out[k,j] * h[j] + b[k]. The vector above supplies h; the row below token ID k supplies its raw logit z[k]. Logits are unnormalized scores, not probabilities; this selected turn’s scores feed into temperature-scaled softmax.',
+      beginner: 'The Logits station’s Final layer-normalized hidden vector readout is an ordered list of 16 numbers from the last context position. Final normalization centers and rescales that list using its average and spread, then applies learned multipliers and offsets before the output layer uses it. For each of 34 characters, the output projection pairs the list with a row of learned weights (numbers adjusted during training), multiplies matching entries, adds the products, then adds a learned bias (an extra learned offset). The result is a logit, a score before probabilities. The Next-character logits list pairs each score with a character and its token ID, the character’s place in the vocabulary. These scores feed into Probabilities for the selected turn and its saved model.',
+      advanced: 'At the final context position, the final layer-normalized hidden vector h has 16 components. The output projection uses W_out with 34 rows and 16 columns, plus a 34-value bias b. For token ID k, z[k] = sum over j=1..16 of W_out[k,j] * h[j] + b[k]. The Final layer-normalized hidden vector readout gives h; the Next-character logits list gives each token ID k its raw logit z[k]. Logits are unnormalized scores, not probabilities; this selected turn’s scores feed into temperature-scaled softmax.',
     }),
     probabilities: Object.freeze({
-      beginner: 'This step takes the 34 logits on Logits: scores for possible next characters, not chances yet. It uses the temperature saved with the inspected turn; a lower temperature makes score gaps matter more, and a higher one makes them matter less. For each row, divide its logit by temperature, subtract the largest scaled score, then apply the exponential to get a positive shifted value. Subtracting the same maximum keeps the relative chances while keeping the numbers manageable. Divide each shifted value by the displayed sum to get its probability, a chance from 0 to 1. Follow one character across the raw logit, scaled logit, shifted exponential, and probability columns; the readouts above show temperature, maximum, and sum. All 34 probabilities add to 1 and feed the selection step.',
+      beginner: 'Probabilities turn the 34 scores on Logits into chances for the next character. The temperature saved with this turn controls how strongly score gaps matter: a lower temperature makes the most favored candidates stand out more, while a higher one makes chances more even. To keep the arithmetic manageable, the model divides each score by temperature, subtracts the same largest scaled score, then applies the exponential function, a curve that turns a score into a positive amount and makes larger scores grow faster. Dividing each amount by the displayed sum gives a probability from 0 to 1. Follow one character across its Logits score, scaled score, positive amount, and chance; the readouts for temperature, maximum, and sum show the values used. All 34 chances add to 1 and feed the selection step.',
       advanced: 'For each of 34 token IDs k, let z[k] be its raw logit and T the temperature recorded for the inspected turn. Set m = max_j(z[j] / T), e[k] = exp(z[k] / T - m), S = sum of all 34 e values, and p[k] = exp(z[k] / T - m) / S = e[k] / S. Thus the raw-logit, scaled-logit, shifted-exponential, and probability columns in one row are the operands and result for that candidate; the summary gives T, m, and S. Dividing every logit by positive T adjusts distribution sharpness; subtracting shared m preserves probabilities while stabilizing exponentiation. The 34 p values sum to 1 and feed greedy decoding or seeded sampling in Selection.',
     }),
     selection: (
@@ -69,7 +75,7 @@ export const inspectorCopy = Object.freeze({
     ) => {
       const currentChoice = character === null
         ? 'No character has been emitted yet. “Most likely” shows the highest-probability candidate, not an emitted choice.'
-        : `The recorded prediction chose “${character}”, shown above under Generated next character.`;
+        : `The recorded prediction chose “${character}”; the Generated next character readout records that choice.`;
       const result = character === null
         ? 'When a character is selected, it joins the context for the next prediction; a newline ends the reply.'
         : ended
@@ -208,53 +214,62 @@ export const layerInspectorCopy = Object.freeze({
     `The highlighted heatmap cell is ${label} = ${value}.`,
   attentionArithmetic: Object.freeze({
     componentProducts: (
-      head: number,
-      query: number,
-      key: number,
+      selection: AttentionSelection,
       products: string,
       raw: string,
       scaled: string,
       allowed: boolean,
       weight: string,
-    ) => Object.freeze({
-      beginner: `Head ${head} is one of four separate attention views. Query position ${query} compares its four query numbers with the four key numbers at position ${key}: ${products}. Their products add to raw score ${raw}; dividing by √4 = 2 gives scaled score ${scaled}. ${allowed ? `This key is allowed, so the score reaches softmax and gets attention weight ${weight}.` : `This key is in the future, so the mask changes its score to −∞ and softmax gives it weight ${weight}.`}`,
-      advanced: `For head ${head}, query i=${query} and key j=${key}, the component products q[h,i,c] × k[h,j,c] are ${products}; Σ₍c=1…4₎ equals raw score ${raw}. S_scaled[h,i,j] = S_raw/√dₖ = ${raw}/√4 = ${scaled}. ${allowed ? `Since j≤i, the mask preserves ${scaled}; softmax assigns weight ${weight}.` : `Since j>i, the mask sets this score to −∞ before softmax; this key's probability is ${weight}.`}`,
-    }),
-    rawScore: (head: number, query: number, key: number, products: string, raw: string) => Object.freeze({
-      beginner: `For head ${head}, query position ${query} compares with key position ${key}. Add its four displayed products (${products}) to get raw score ${raw}, a measure of how strongly those two vectors match before scaling. The next step divides it by 2.`,
-      advanced: `For head ${head}, query i=${query}, and key j=${key}, S_raw[h,i,j] = Σ₍c=1…4₎ q[h,i,c]k[h,j,c]. The displayed products (${products}) sum to ${raw}; the next operation divides by √4.`,
-    }),
-    scaledScore: (head: number, query: number, key: number, raw: string, scaled: string) => Object.freeze({
-      beginner: `For head ${head}, query position ${query} and key position ${key}, divide raw score ${raw} by 2 (the square root of the four numbers in a head) to get scaled score ${scaled}. The causal mask next hides any key position later than the query.`,
-      advanced: `For head ${head}, query i=${query}, and key j=${key}, S_scaled[h,i,j] = S_raw[h,i,j]/√dₖ = ${raw}/√4 = ${scaled}. The causal mask next sets future keys to −∞ before softmax.`,
-    }),
+    ) => {
+      const { head, query, key } = selection;
+      return Object.freeze({
+        beginner: `Head ${head + 1} is one of four separate attention views. Query position ${query + 1} compares its four query numbers with the four key numbers at position ${key + 1}: ${products}. Their products add to raw score ${raw}; dividing by √4 = 2 gives scaled score ${scaled}. ${allowed ? `This key is allowed, so the score reaches softmax and gets attention weight ${weight}.` : `This key is in the future, so the mask changes its score to −∞ and softmax gives it weight ${weight}.`}`,
+        advanced: `For head ${head + 1}, query i=${query + 1} and key j=${key + 1}, the component products q[h,i,c] × k[h,j,c] are ${products}; Σ₍c=1…4₎ equals raw score ${raw}. S_scaled[h,i,j] = S_raw/√dₖ = ${raw}/√4 = ${scaled}. ${allowed ? `Since j≤i, the mask preserves ${scaled}; softmax assigns weight ${weight}.` : `Since j>i, the mask sets this score to −∞ before softmax; this key's probability is ${weight}.`}`,
+      });
+    },
+    rawScore: (selection: AttentionSelection, products: string, raw: string) => {
+      const { head, query, key } = selection;
+      return Object.freeze({
+        beginner: `For head ${head + 1}, query position ${query + 1} compares with key position ${key + 1}. Add its four displayed products (${products}) to get raw score ${raw}, a measure of how strongly those two vectors match before scaling. The next step divides it by 2.`,
+        advanced: `For head ${head + 1}, query i=${query + 1}, and key j=${key + 1}, S_raw[h,i,j] = Σ₍c=1…4₎ q[h,i,c]k[h,j,c]. The displayed products (${products}) sum to ${raw}; the next operation divides by √4.`,
+      });
+    },
+    scaledScore: (selection: AttentionSelection, raw: string, scaled: string) => {
+      const { head, query, key } = selection;
+      return Object.freeze({
+        beginner: `For head ${head + 1}, query position ${query + 1} and key position ${key + 1}, divide raw score ${raw} by 2 (the square root of the four numbers in a head) to get scaled score ${scaled}. The causal mask next hides any key position later than the query.`,
+        advanced: `For head ${head + 1}, query i=${query + 1}, and key j=${key + 1}, S_scaled[h,i,j] = S_raw[h,i,j]/√dₖ = ${raw}/√4 = ${scaled}. The causal mask next sets future keys to −∞ before softmax.`,
+      });
+    },
     maskedScore: (
-      head: number,
-      query: number,
-      key: number,
+      selection: AttentionSelection,
       scaled: string,
       allowed: boolean,
       finalScore: string,
       weight: string,
-    ) => Object.freeze({
-      beginner: allowed
-        ? `For head ${head}, query position ${query} can use key position ${key}, because that character is not later. Its scaled score ${scaled} stays. Softmax—a step that turns scores into shares adding to one—gives it attention weight ${weight}. The future stays hidden so the answer cannot leak into its own input.`
-        : `For head ${head}, query position ${query} cannot use future key position ${key}. Its scaled score ${scaled} becomes ${finalScore}, so softmax gives it attention weight ${weight}, or zero. During training, the model's practice on example text, looking ahead would give away the next character it is supposed to predict.`,
-      advanced: allowed
-        ? `For head ${head}, query i=${query} can attend to key j=${key}, because j≤i. The mask preserves S_scaled=${scaled}; softmax assigns this key weight ${weight}. Future characters remain hidden to prevent target leakage during next-character training.`
-        : `For head ${head}, query i=${query} cannot attend to future key j=${key}, where j>i. The causal mask changes S_scaled=${scaled} to S_masked=${finalScore} before softmax, so a[h,i,j]=${weight}. A later target character would leak into the model's input during next-character training.`,
-    }),
+    ) => {
+      const { head, query, key } = selection;
+      return Object.freeze({
+        beginner: allowed
+          ? `For head ${head + 1}, query position ${query + 1} can use key position ${key + 1}, because that character is not later. Its scaled score ${scaled} stays. Softmax—a step that turns scores into shares adding to one—gives it attention weight ${weight}. The future stays hidden so the answer cannot leak into its own input.`
+          : `For head ${head + 1}, query position ${query + 1} cannot use future key position ${key + 1}. Its scaled score ${scaled} becomes ${finalScore}, so softmax gives it attention weight ${weight}, or zero. During training, the model's practice on example text, looking ahead would give away the next character it is supposed to predict.`,
+        advanced: allowed
+          ? `For head ${head + 1}, query i=${query + 1} can attend to key j=${key + 1}, because j≤i. The mask preserves S_scaled=${scaled}; softmax assigns this key weight ${weight}. Future characters remain hidden to prevent target leakage during next-character training.`
+          : `For head ${head + 1}, query i=${query + 1} cannot attend to future key j=${key + 1}, where j>i. The causal mask changes S_scaled=${scaled} to S_masked=${finalScore} before softmax, so a[h,i,j]=${weight}. A later target character would leak into the model's input during next-character training.`,
+      });
+    },
     attentionWeight: (
-      head: number,
-      query: number,
-      key: number,
+      selection: AttentionSelection,
       score: string,
       allowed: boolean,
       weight: string,
-    ) => Object.freeze({
-      beginner: `For head ${head}, softmax turns all this query's allowed scaled scores into shares of attention. Key position ${key} has masked score ${score}${allowed ? '' : ' (negative infinity because it is in the future)'} and receives weight ${weight}. The shares add to one; each multiplies a value vector to make this head's output.`,
-      advanced: `For head ${head} and query i=${query}, softmax normalizes the masked key-position score row. Key j=${key} has S_masked=${score}${allowed ? '' : ' (−∞ because j>i)'} and a[h,i,j]=${weight}. The row weights sum to one and multiply v[h,j] in the attended-head sum.`,
-    }),
+    ) => {
+      const { head, query, key } = selection;
+      return Object.freeze({
+        beginner: `For head ${head + 1}, softmax turns all this query's allowed scaled scores into shares of attention. Key position ${key + 1} has masked score ${score}${allowed ? '' : ' (negative infinity because it is in the future)'} and receives weight ${weight}. The shares add to one; each multiplies a value vector to make this head's output.`,
+        advanced: `For head ${head + 1} and query i=${query + 1}, softmax normalizes the masked key-position score row. Key j=${key + 1} has S_masked=${score}${allowed ? '' : ' (−∞ because j>i)'} and a[h,i,j]=${weight}. The row weights sum to one and multiply v[h,j] in the attended-head sum.`,
+      });
+    },
   }),
   matrixAxes: Object.freeze({
     contextPosition: 'Context position',

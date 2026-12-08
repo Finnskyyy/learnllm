@@ -119,6 +119,42 @@ test('a known prompt reveals one generated character at a time through newline',
   await expect(advance).toBeHidden();
 });
 
+test('keeps chat explanations with the inspected turn and states the real context and logits path', async ({ page }) => {
+  await page.goto('/');
+
+  const firstReply = page.getByRole('article', { name: 'bot message' }).first();
+  await expect(firstReply.getByRole('region', { name: 'Chat learning explanation' })).toBeVisible();
+
+  await page.getByRole('textbox', { name: 'Your message' }).fill('a'.repeat(70));
+  await page.getByRole('button', { name: 'Send message' }).click();
+
+  await expect(firstReply.getByRole('region', { name: 'Chat learning explanation' })).toHaveCount(0);
+  await expect(firstReply).toContainText('Select an Inspect prediction control');
+
+  const secondReply = page.getByRole('article', { name: 'bot message' }).last();
+  const explanation = secondReply.getByRole('region', { name: 'Chat learning explanation' });
+  await expect(explanation).toContainText('No character has been emitted yet');
+  await page.getByRole('button', { name: 'Next character' }).click();
+  await page.getByRole('radio', { name: 'Advanced' }).check();
+  await expect(explanation).toContainText('latest 64 supported characters');
+  await expect(explanation).toContainText('final normalization');
+  await expect(explanation).toContainText('learned output projection');
+  await expect(explanation).not.toContainText('transformer blocks assign a logit');
+
+  const inspector = page.getByRole('region', { name: 'Trace inspector' });
+  await inspector.getByRole('button', { name: 'Logits' }).click();
+  const detail = inspector.getByTestId('station-detail');
+  await expect(detail.getByTestId('final-context-position')).toHaveText('Final context position 64');
+  await expect(detail.getByText('The learned output projection applies its weights to this vector, then adds a learned bias to produce each logit.'))
+    .toBeVisible();
+
+  await firstReply.getByRole('button', { name: 'Inspect prediction 1' }).click();
+  await expect(firstReply.getByRole('region', { name: 'Next character prediction' })).toBeVisible();
+  await expect(firstReply.getByRole('region', { name: 'Chat learning explanation' }))
+    .toContainText('latest 64 supported characters');
+  await expect(secondReply).toContainText('Select an Inspect prediction control');
+});
+
 test('an unfamiliar prompt is identified as a memorized-pattern continuation', async ({ page }) => {
   await page.goto('/');
 
