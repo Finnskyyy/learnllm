@@ -163,7 +163,7 @@ test('the input tour stop sends the visitor into the embedding explanation', asy
   const tour = page.getByRole('region', { name: 'First-visit tour' });
   await tour.getByRole('button', { name: 'Next' }).click();
   await expect(tour.getByRole('heading', { level: 2 })).toHaveText('Input becomes embeddings');
-  await expect(tour).toContainText('Select a character in the context strip');
+  await expect(tour).toContainText('Select a character in Current model context');
   await expect(tour).toContainText('first two heatmap rows');
 
   const inspector = page.getByRole('region', { name: 'Trace inspector' });
