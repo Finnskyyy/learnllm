@@ -206,7 +206,6 @@
 .distribution-table tr:last-child th,
 .distribution-table tr:last-child td { border-bottom: 0; }
 .selection-method { margin: 10px 0 5px; color: #5e7265; font-family: SFMono-Regular, Menlo, monospace; font-size: 9px; }
-.selection-explanation { margin: 0 0 14px; color: #77827a; font-size: 10px; line-height: 1.55; }
 .selection-controls { max-width: 650px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 .selection-controls label { min-width: 0; display: grid; gap: 5px; color: #6b796f; font-size: 9px; }
 .selection-controls input,

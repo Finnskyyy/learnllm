@@ -53,6 +53,40 @@ export const inspectorCopy = Object.freeze({
   finalNormalized: 'Final layer-normalized hidden vector',
   finalContextPosition: (position: number) => `Final context position ${position}`,
   finalNormalizedExplanation: 'The learned output projection applies its weights to this vector, then adds a learned bias to produce each logit.',
+  outputStationExplanations: Object.freeze({
+    logits: Object.freeze({
+      beginner: 'The final normalized vector above is an ordered list of 16 numbers from the last context position. Final normalization centers and rescales that list using its average and spread, then applies learned multipliers and offsets before the output layer uses it. For each of 34 characters, the output projection pairs the list with a row of learned weights (numbers adjusted during training), multiplies matching entries, adds the products, then adds a learned bias (an extra learned offset). The result is a logit, a score before probabilities. The rows below pair each score with a character and its token ID, the character’s place in the vocabulary. These scores feed into Probabilities for the selected turn and its saved model.',
+      advanced: 'At the final context position, the final layer-normalized hidden vector h has 16 components. The output projection uses W_out with 34 rows and 16 columns, plus a 34-value bias b. For token ID k, z[k] = sum over j=1..16 of W_out[k,j] * h[j] + b[k]. The vector above supplies h; the row below token ID k supplies its raw logit z[k]. Logits are unnormalized scores, not probabilities; this selected turn’s scores feed into temperature-scaled softmax.',
+    }),
+    probabilities: Object.freeze({
+      beginner: 'This step takes the 34 logits on Logits: scores for possible next characters, not chances yet. It uses the temperature saved with the inspected turn; a lower temperature makes score gaps matter more, and a higher one makes them matter less. For each row, divide its logit by temperature, subtract the largest scaled score, then apply the exponential to get a positive shifted value. Subtracting the same maximum keeps the relative chances while keeping the numbers manageable. Divide each shifted value by the displayed sum to get its probability, a chance from 0 to 1. Follow one character across the raw logit, scaled logit, shifted exponential, and probability columns; the readouts above show temperature, maximum, and sum. All 34 probabilities add to 1 and feed the selection step.',
+      advanced: 'For each of 34 token IDs k, let z[k] be its raw logit and T the temperature recorded for the inspected turn. Set m = max_j(z[j] / T), e[k] = exp(z[k] / T - m), S = sum of all 34 e values, and p[k] = exp(z[k] / T - m) / S = e[k] / S. Thus the raw-logit, scaled-logit, shifted-exponential, and probability columns in one row are the operands and result for that candidate; the summary gives T, m, and S. Dividing every logit by positive T adjusts distribution sharpness; subtracting shared m preserves probabilities while stabilizing exponentiation. The 34 p values sum to 1 and feed greedy decoding or seeded sampling in Selection.',
+    }),
+    selection: (
+      strategy: 'greedy' | 'sample',
+      character: string | null,
+      ended: boolean,
+    ) => {
+      const currentChoice = character === null
+        ? 'No character has been emitted yet. “Most likely” shows the highest-probability candidate, not an emitted choice.'
+        : `The recorded prediction chose “${character}”, shown above under Generated next character.`;
+      const result = character === null
+        ? 'When a character is selected, it joins the context for the next prediction; a newline ends the reply.'
+        : ended
+          ? 'The selected newline ends the reply; the previous characters remain as its output.'
+          : 'The selected character joins the context for the next prediction.';
+      const selectedStep = character === null
+        ? 'No token has been selected yet; “Most likely” is argmax(p), not an emitted token.'
+        : `The recorded step selected “${character}” from this probability distribution.`;
+      const rule = strategy === 'greedy'
+        ? 'This turn uses greedy decoding, which chooses argmax(p), the row with the largest probability.'
+        : 'This turn uses seeded sampling, which draws from all 34 probabilities; its choice can differ from argmax(p). The saved seed advances through the generated sequence.';
+      return Object.freeze({
+        beginner: `${currentChoice} Greedy decoding takes the row with the largest probability. Seeded sampling draws from all the probabilities, so it can choose a less-likely character; the method line shows the strategy, saved seed, and temperature. The method line and prediction belong to this selected turn, even if the active model changes. ${result} Controls below prepare a replay and do not rewrite this result.`,
+        advanced: `${selectedStep} ${rule} On an earlier step, this readout uses the saved model, context, and decoding settings for this inspected prediction, even after the active model changes. The method line records strategy, seed, and temperature; controls below only set up another replay. ${result}`,
+      });
+    },
+  }),
   dimensionNumber: (number: number) => `Dimension ${number}`,
   finalNormalizedValue: (number: number) => `Final normalized value for dimension ${number}`,
   probabilities: 'Next-character probabilities',
@@ -85,7 +119,6 @@ export const inspectorCopy = Object.freeze({
   mostLikely: 'Most likely next character',
   methodUsed: (strategy: string, seed: number, temperature: number) =>
     `${strategy === 'sample' ? 'Seeded sampling' : 'Greedy decoding'} · seed ${seed} · temperature ${temperature}`,
-  selectionExplanation: 'Greedy chooses the largest probability. Seeded sampling draws from the full distribution, using one advancing random sequence.',
   decodingStrategy: 'Decoding strategy',
   greedy: 'Greedy',
   seededSampling: 'Seeded sampling',

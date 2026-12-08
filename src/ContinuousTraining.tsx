@@ -11,6 +11,7 @@ import { forward, type Matrix, type ModelParameters, type TransformerModel } fro
 import { formatEightDecimalNumber } from './number-format.js';
 import { continuousTrainingCopy as copy } from './continuous-training-copy.js';
 import { MatrixHeatmap } from './inspector/MatrixHeatmap.js';
+import { useLearningLevel } from './learning-level.js';
 import { tokenize } from './tokenizer.js';
 import type { AdamTrainingSnapshot } from './training.js';
 import type { TrainingWorkerInput, TrainingWorkerOutput } from './training-worker-messages.js';
@@ -122,6 +123,7 @@ function lossCurve(snapshots: readonly AdamTrainingSnapshot[]): string {
 
 export const ContinuousTraining = forwardRef<ContinuousTrainingHandle, ContinuousTrainingProps>(
   function ContinuousTraining({ activeModel, onModelSnapshot }, ref) {
+    const { level } = useLearningLevel();
     const workerRef = useRef<Worker | null>(null);
     const snapshotsRef = useRef<AdamTrainingSnapshot[]>([]);
     const followLatestRef = useRef(true);
@@ -154,6 +156,7 @@ export const ContinuousTraining = forwardRef<ContinuousTrainingHandle, Continuou
       [initialModel, selectedSnapshot],
     );
     const selectedStep = selectedSnapshot?.step ?? 0;
+    const selectedSnapshotStep = selectedSnapshot?.step ?? null;
     const latestStep = snapshots.at(-1)?.step ?? 0;
 
     function receiveSnapshot(snapshot: AdamTrainingSnapshot) {
@@ -250,6 +253,9 @@ export const ContinuousTraining = forwardRef<ContinuousTrainingHandle, Continuou
           <div>
             <h2 id="continuous-training-title">{copy.title}</h2>
             <p className="continuous-training-description">{copy.description}</p>
+            <p className="continuous-training-explanation" data-testid="continuous-overview-explanation">
+              {copy.explanations.overview[level]}
+            </p>
           </div>
           <div className="continuous-training-actions">
             <button type="button" onClick={startTraining} disabled={isRunning}>
@@ -283,6 +289,9 @@ export const ContinuousTraining = forwardRef<ContinuousTrainingHandle, Continuou
             <span>{copy.step(0)} · {snapshots[0] ? formatEightDecimalNumber(snapshots[0].loss) : '—'}</span>
             <span>{copy.step(latestStep)} · {snapshots.at(-1) ? formatEightDecimalNumber(snapshots.at(-1)!.loss) : '—'}</span>
           </div>
+          <p className="continuous-training-explanation" data-testid="continuous-loss-explanation">
+            {copy.explanations.loss(selectedSnapshotStep)[level]}
+          </p>
         </section>
 
         <div className="continuous-training-timeline">
@@ -306,6 +315,9 @@ export const ContinuousTraining = forwardRef<ContinuousTrainingHandle, Continuou
             {copy.followLatest}
           </button>
         </div>
+        <p className="continuous-training-explanation" data-testid="continuous-snapshot-explanation">
+          {copy.explanations.snapshot(selectedSnapshotStep)[level]}
+        </p>
 
         <div className="continuous-training-inspectors">
           <section className="continuous-training-inspector" aria-labelledby="gradient-title">
@@ -323,6 +335,14 @@ export const ContinuousTraining = forwardRef<ContinuousTrainingHandle, Continuou
                 </select>
               </label>
             </div>
+            <p className="continuous-training-explanation" data-testid="continuous-gradient-explanation">
+              {copy.explanations.gradients(
+                selectedSnapshotStep,
+                selectedGradient?.name ?? selectedMatrixName,
+                selectedGradient?.matrix.rows ?? 0,
+                selectedGradient?.matrix.columns ?? 0,
+              )[level]}
+            </p>
             {selectedGradient ? (
               <div data-testid="gradient-heatmap">
                 <MatrixHeatmap
@@ -341,6 +361,9 @@ export const ContinuousTraining = forwardRef<ContinuousTrainingHandle, Continuou
               <h3 id="attention-title">{copy.attentionTitle}</h3>
               <code>{copy.attentionContext}</code>
             </div>
+            <p className="continuous-training-explanation" data-testid="continuous-attention-explanation">
+              {copy.explanations.attention(selectedSnapshotStep, attention.rows, attention.columns)[level]}
+            </p>
             <div data-testid="attention-heatmap">
               <MatrixHeatmap
                 ariaLabel={copy.attentionCanvas}
@@ -354,7 +377,9 @@ export const ContinuousTraining = forwardRef<ContinuousTrainingHandle, Continuou
 
           <section className="continuous-training-inspector continuous-training-movers" aria-label={copy.largestChanges}>
             <h3>{copy.largestChanges}</h3>
-            <p>{copy.largestChangesHelp}</p>
+            <p className="continuous-training-explanation" data-testid="continuous-changes-explanation">
+              {copy.explanations.changes(selectedSnapshotStep)[level]}
+            </p>
             {!selectedSnapshot || selectedSnapshot.step === 0 ? (
               <p className="continuous-training-empty">{selectedSnapshot ? copy.noChanges : copy.noSnapshots}</p>
             ) : changes.length === 0 ? (

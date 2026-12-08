@@ -156,7 +156,17 @@ export function TraceInspector({
         ? inspectorCopy.inputStationExplanations.tokenIds[level]
         : selectedStation === 'Embeddings'
           ? inspectorCopy.inputStationExplanations.embeddings[level]
-          : null;
+          : selectedStation === 'Logits'
+            ? inspectorCopy.outputStationExplanations.logits[level]
+            : selectedStation === 'Probabilities'
+              ? inspectorCopy.outputStationExplanations.probabilities[level]
+              : selectedStation === 'Selection'
+                ? inspectorCopy.outputStationExplanations.selection(
+                  settings.strategy,
+                  selectedPrediction ? visibleCharacter(selectedPrediction.character) : null,
+                  selectedPrediction?.character === '\n',
+                )[level]
+                : null;
 
   useEffect(() => {
     setSelectedPosition(0);

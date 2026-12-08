@@ -47,8 +47,8 @@ export const copy = Object.freeze({
         target: 'probabilities-selection',
         title: 'Probabilities drive selection',
         description: Object.freeze({
-          beginner: 'See how the model ranks possible next characters and chooses one.',
-          advanced: 'Trace softmax probabilities and the decoding rule that selects a character.',
+          beginner: 'Logits station starts with the final normalized vector: 16 numbers from the last context position become a score for each character. In Probabilities, trace a character through the recorded temperature, shifted exponential, and division by the displayed sum. Selection shows whether this turn takes the top chance or samples from all chances; the chosen character then joins the context for the next prediction.',
+          advanced: 'From the final context vector h, the output layer computes z[k] = Wout[k] · h + b[k] for 34 characters. In Probabilities, follow p[k] = exp(z[k] / T - m) / S using this turn’s temperature T, shared maximum m, and normalization sum S. Selection applies this turn’s greedy or seeded-sampling rule, then appends the chosen token to context for the next prediction.',
         }),
       }),
       Object.freeze({
@@ -63,8 +63,8 @@ export const copy = Object.freeze({
         target: 'worker',
         title: 'Train with the worker',
         description: Object.freeze({
-          beginner: 'Run training in the background, watch how its error changes, and stop whenever you like.',
-          advanced: 'Run background Adam updates and compare loss, gradient, and parameter snapshots.',
+          beginner: 'Adam (adaptive moment estimation) adjusts the model in the background. Step 0 is the unchanged starting model; later snapshots save progress every 20 updates and when training stops or finishes. Read the explanations beside each result to compare its error, weight signals, actual changes, and attention on the same input.',
+          advanced: 'The worker records the active model at Step 0, then saves model, loss, and gradient values every 20 updates and when training stops or finishes. Select an earlier snapshot to compare its mean loss, per-weight derivatives, largest changes from the start, and layer 1 head 1 attention on a fixed input; the explanations beside the results show each baseline.',
         }),
       }),
       Object.freeze({

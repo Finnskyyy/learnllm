@@ -1,5 +1,37 @@
 import { expect, test } from '@playwright/test';
 
+test('explains selection before and after the first emitted character in both levels', async ({ page }) => {
+  await page.goto('/');
+
+  await page.getByRole('region', { name: 'First-visit tour' })
+    .getByRole('button', { name: 'Dismiss tour' }).click();
+  await page.getByRole('textbox', { name: 'Your message' }).fill('hello');
+  await page.getByRole('button', { name: 'Send message' }).click();
+
+  const inspector = page.getByRole('region', { name: 'Trace inspector' });
+  await inspector.getByRole('button', { name: 'Selection' }).click();
+  const detail = inspector.getByTestId('station-detail');
+  const explanation = detail.getByTestId('station-explanation');
+  const selection = detail.getByTestId('selected-output-value');
+  await expect(selection).toContainText('No character has been emitted');
+  await expect(explanation).toContainText('“Most likely” shows the highest-probability candidate, not an emitted choice');
+  const selectionBeforeSwitch = await selection.textContent();
+  const methodBeforeSwitch = await detail.locator('.selection-method').textContent();
+
+  await page.getByRole('radio', { name: 'Advanced' }).check();
+  await expect(explanation).toContainText('No token has been selected yet');
+  await expect(selection).toHaveText(selectionBeforeSwitch ?? '');
+  await expect(detail.locator('.selection-method')).toHaveText(methodBeforeSwitch ?? '');
+
+  await page.getByRole('button', { name: 'Next character' }).click();
+  await expect(selection).toContainText('Generated next character: h');
+  await expect(explanation).toContainText('The recorded step selected “h”');
+  const emittedSelection = await selection.textContent();
+  await page.getByRole('radio', { name: 'Beginner' }).check();
+  await expect(explanation).toContainText('The recorded prediction chose “h”');
+  await expect(selection).toHaveText(emittedSelection ?? '');
+});
+
 test('replays an earlier prediction with its original model after reset', async ({ page }) => {
   await page.goto('/');
 
@@ -9,14 +41,24 @@ test('replays an earlier prediction with its original model after reset', async 
 
   await earlierStep.click();
   await inspector.getByRole('button', { name: 'Selection' }).click();
+  await expect(inspector.locator('.inspector-model-info').getByText('shipped pretrained model')).toBeVisible();
   const originalSelection = await inspector.getByTestId('selected-output-value').textContent();
+  await page.getByRole('radio', { name: 'Advanced' }).check();
+  await expect(inspector.getByTestId('station-explanation'))
+    .toContainText('saved model, context, and decoding settings for this inspected prediction');
+  const originalMethod = await inspector.locator('.selection-method').textContent();
   const originalContext = await inspector.getByTestId('context-sequence').textContent();
 
   await page.getByRole('button', { name: 'Reset to seed 1337' }).click();
+  await expect(inspector.locator('.inspector-model-info').getByText('seeded random · seed 1337')).toBeVisible();
   await earlierStep.click();
   await inspector.getByRole('button', { name: 'Selection' }).click();
+  await expect(inspector.locator('.inspector-model-info').getByText('shipped pretrained model')).toBeVisible();
   await expect(inspector.getByTestId('context-sequence')).toHaveText(originalContext ?? '');
   await expect(inspector.getByTestId('selected-output-value')).toHaveText(originalSelection ?? '');
+  await expect(inspector.locator('.selection-method')).toHaveText(originalMethod ?? '');
+  await expect(inspector.getByTestId('station-explanation'))
+    .toContainText('saved model, context, and decoding settings for this inspected prediction');
 
   await page.getByRole('button', { name: 'SGD update', exact: true }).click();
   await earlierStep.click();
@@ -32,11 +74,14 @@ test('exposes the recorded softmax arithmetic and reproduces seeded sampling', a
   const detail = inspector.getByTestId('station-detail');
   await expect(detail.getByTestId('trace-distribution-value')).toHaveCount(34);
 
+  const rawLogit = Number(await detail.getByLabel('Raw logit for token ID 7').textContent());
   const scaledLogit = Number(await detail.getByLabel('Scaled logit for token ID 7').textContent());
   const shiftedExponential = Number(await detail.getByLabel('Shifted exponential for token ID 7').textContent());
   const maximum = Number(await detail.getByLabel('Maximum scaled logit').textContent());
   const normalizationSum = Number(await detail.getByLabel('Sum of shifted exponentials').textContent());
   const probability = Number(await detail.getByLabel('Probability for token ID 7').textContent());
+  const temperature = Number(await detail.getByLabel('Temperature used for this step').textContent());
+  expect(rawLogit / temperature).toBeCloseTo(scaledLogit, 10);
   expect(Math.exp(scaledLogit - maximum)).toBeCloseTo(shiftedExponential, 10);
   expect(shiftedExponential / normalizationSum).toBeCloseTo(probability, 10);
 
@@ -64,12 +109,15 @@ test('exposes the recorded softmax arithmetic and reproduces seeded sampling', a
   await inspector.getByRole('button', { name: 'Selection' }).click();
   await expect(inspector.getByText('Seeded sampling · seed 2026 · temperature 0.5')).toBeVisible();
   await inspector.getByRole('button', { name: 'Probabilities' }).click();
+  const sampledRawLogit = Number(await detail.getByLabel('Raw logit for token ID 7').textContent());
   const sampledScaledLogit = Number(await detail.getByLabel('Scaled logit for token ID 7').textContent());
   const sampledShiftedExponential = Number(await detail.getByLabel('Shifted exponential for token ID 7').textContent());
   const sampledMaximum = Number(await detail.getByLabel('Maximum scaled logit').textContent());
   const sampledSum = Number(await detail.getByLabel('Sum of shifted exponentials').textContent());
   const sampledProbability = Number(await detail.getByLabel('Probability for token ID 7').textContent());
-  expect(await detail.getByLabel('Temperature used for this step').textContent()).toBe('0.500000000000');
+  const sampledTemperature = Number(await detail.getByLabel('Temperature used for this step').textContent());
+  expect(sampledTemperature).toBe(0.5);
+  expect(sampledRawLogit / sampledTemperature).toBeCloseTo(sampledScaledLogit, 10);
   expect(Math.exp(sampledScaledLogit - sampledMaximum)).toBeCloseTo(sampledShiftedExponential, 10);
   expect(sampledShiftedExponential / sampledSum).toBeCloseTo(sampledProbability, 10);
   await inspector.getByRole('button', { name: 'Selection' }).click();

@@ -171,7 +171,6 @@ export function DistributionSelection({
         )}
       </p>
       <p className="selection-method">{inspectorCopy.methodUsed(settings.strategy, settings.seed, settings.temperature)}</p>
-      <p className="selection-explanation">{inspectorCopy.selectionExplanation}</p>
       <SelectionControls
         decodingDraft={decodingDraft}
         onDecodingDraftChange={onDecodingDraftChange}
