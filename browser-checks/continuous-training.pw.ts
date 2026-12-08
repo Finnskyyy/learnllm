@@ -1,5 +1,42 @@
 import { expect, test } from '@playwright/test';
 
+test('continuous training explains its tour and snapshot readouts at both levels', async ({ page }) => {
+  await page.goto('/');
+
+  const tour = page.getByRole('region', { name: 'First-visit tour' });
+  for (let step = 0; step < 5; step += 1) {
+    await tour.getByRole('button', { name: 'Next' }).click();
+  }
+  await expect(tour).toContainText('Step 0 is the unchanged starting model');
+  await expect(tour).toContainText('Read the explanations beside each result');
+
+  const training = page.getByRole('region', { name: 'Explore continuous training' });
+  const overview = training.getByTestId('continuous-overview-explanation');
+  const snapshot = training.getByTestId('continuous-snapshot-explanation');
+  const loss = training.getByTestId('continuous-loss-explanation');
+  const gradients = training.getByTestId('continuous-gradient-explanation');
+  const changes = training.getByTestId('continuous-changes-explanation');
+  const attentionExplanation = training.getByTestId('continuous-attention-explanation');
+
+  await expect(overview).toContainText('Adam (adaptive moment estimation)');
+  await expect(snapshot).toContainText('No training snapshot exists yet');
+  await expect(loss).toContainText('No loss has been measured yet');
+  await expect(gradients).toContainText('No gradient matrix has been captured yet');
+  await expect(changes).toContainText('No weight changes can be compared yet');
+  await expect(attentionExplanation).toContainText('current active model');
+
+  await page.getByRole('radio', { name: 'Advanced' }).check();
+  await expect(tour).toContainText('every 20 updates');
+  await expect(tour).toContainText('per-weight derivatives');
+  await tour.getByRole('button', { name: 'Dismiss tour' }).click();
+  await expect(overview).toContainText('gradient moments');
+  await expect(snapshot).toContainText('Step 0');
+  await expect(loss).toContainText('276 shifted targets');
+  await expect(gradients).toContainText('partial derivative');
+  await expect(changes).toContainText('captured at worker start');
+  await expect(attentionExplanation).toContainText('17 × 17');
+});
+
 test('worker training stays inspectable, stoppable, and reversible', async ({ page }) => {
   await page.goto('/');
 
@@ -38,7 +75,13 @@ test('worker training stays inspectable, stoppable, and reversible', async ({ pa
   async function lastPromptAttentionValue() {
     await attentionCanvas.focus();
     for (let row = 0; row < 16; row += 1) await attentionCanvas.press('ArrowDown');
-    return attention.getByTestId('layer-heatmap-cell-value').getAttribute('data-value');
+    for (let column = 0; column < 16; column += 1) await attentionCanvas.press('ArrowRight');
+    await expect(attention.getByTestId('layer-heatmap-cell-label'))
+      .toHaveText('query token 17 · key token 17');
+    const value = await attention.getByTestId('layer-heatmap-cell-value').getAttribute('data-value');
+    expect(Number(value)).toBeGreaterThanOrEqual(0);
+    expect(Number(value)).toBeLessThanOrEqual(1);
+    return value;
   }
 
   await slider.press('Home');
@@ -54,6 +97,27 @@ test('worker training stays inspectable, stoppable, and reversible', async ({ pa
   await expect(status).toHaveText(stoppedStatus ?? '');
   await expect(training.getByRole('button', { name: 'Start Adam training' })).toBeEnabled();
 
+  await slider.press('Home');
+  const baselineLoss = await training.getByLabel('Current snapshot loss').textContent();
+  await expect(training.getByTestId('selected-snapshot-step')).toHaveText('0');
+  await page.getByRole('radio', { name: 'Advanced' }).check();
+  await expect(training.getByTestId('continuous-snapshot-explanation')).toContainText('Step 0');
+  await expect(training.getByTestId('continuous-loss-explanation')).toContainText('Step 0');
+  await expect(training.getByTestId('continuous-gradient-explanation')).toContainText('Step 0');
+  await expect(training.getByTestId('continuous-changes-explanation')).toContainText('Step 0');
+  await expect(training.getByTestId('continuous-attention-explanation')).toContainText('Step 0');
+  await expect(training.getByTestId('selected-snapshot-step')).toHaveText('0');
+  await expect(training.getByLabel('Current snapshot loss')).toHaveText(baselineLoss ?? '');
+  await expect(status).toHaveText(stoppedStatus ?? '');
+  await expect(training.getByRole('button', { name: 'Start Adam training' })).toBeEnabled();
+  await expect(training.getByRole('button', { name: 'Stop Adam training' })).toBeDisabled();
+  await page.getByRole('radio', { name: 'Beginner' }).check();
+  await expect(training.getByTestId('continuous-snapshot-explanation')).toContainText('Step 0');
+  await expect(training.getByTestId('continuous-loss-explanation')).toContainText('Step 0');
+  await expect(training.getByTestId('continuous-gradient-explanation')).toContainText('Step 0');
+  await expect(training.getByTestId('continuous-changes-explanation')).toContainText('Step 0');
+  await expect(training.getByTestId('continuous-attention-explanation')).toContainText('Step 0');
+
   await slider.press('End');
   await expect(training.getByTestId('selected-snapshot-step')).toHaveText(String(stoppedStep));
   const laterAttention = await lastPromptAttentionValue();
@@ -64,6 +128,48 @@ test('worker training stays inspectable, stoppable, and reversible', async ({ pa
   expect(await lastPromptAttentionValue()).toBe(initialAttention);
   await slider.press('End');
   expect(await lastPromptAttentionValue()).toBe(laterAttention);
+
+  await slider.press('ArrowLeft');
+  const earlierStep = Number(await training.getByTestId('selected-snapshot-step').textContent());
+  expect(earlierStep).toBeLessThan(stoppedStep);
+  const earlierLoss = await training.getByLabel('Current snapshot loss').textContent();
+  const earlierGradient = await training.getByTestId('gradient-heatmap')
+    .getByTestId('layer-heatmap-cell-value').getAttribute('data-value');
+  const earlierAttention = await lastPromptAttentionValue();
+  const selectedMatrix = await training.getByLabel('Gradient matrix').inputValue();
+  await page.getByRole('radio', { name: 'Advanced' }).check();
+  await expect(training.getByTestId('continuous-snapshot-explanation'))
+    .toContainText(`selected Step ${earlierStep}`);
+  await expect(training.getByTestId('continuous-loss-explanation'))
+    .toContainText(`selected Step ${earlierStep}`);
+  await expect(training.getByTestId('continuous-gradient-explanation'))
+    .toContainText(`selected Step ${earlierStep}`);
+  await expect(training.getByTestId('continuous-changes-explanation'))
+    .toContainText(`Step ${earlierStep}`);
+  await expect(training.getByTestId('continuous-attention-explanation'))
+    .toContainText(`Step ${earlierStep}`);
+  await expect(training.getByTestId('selected-snapshot-step')).toHaveText(String(earlierStep));
+  await expect(training.getByLabel('Current snapshot loss')).toHaveText(earlierLoss ?? '');
+  await expect(training.getByLabel('Gradient matrix')).toHaveValue(selectedMatrix);
+  await expect(training.getByTestId('gradient-heatmap').getByTestId('layer-heatmap-cell-value'))
+    .toHaveAttribute('data-value', earlierGradient ?? '');
+  expect(await lastPromptAttentionValue()).toBe(earlierAttention);
+  await expect(status).toHaveText(stoppedStatus ?? '');
+  await page.waitForTimeout(250);
+  await expect(status).toHaveText(stoppedStatus ?? '');
+  await expect(training.getByRole('button', { name: 'Start Adam training' })).toBeEnabled();
+  await expect(training.getByRole('button', { name: 'Stop Adam training' })).toBeDisabled();
+  await page.getByRole('radio', { name: 'Beginner' }).check();
+  await expect(training.getByTestId('continuous-snapshot-explanation'))
+    .toContainText(`Step ${earlierStep} is a saved model`);
+  await expect(training.getByTestId('continuous-loss-explanation'))
+    .toContainText(`At selected Step ${earlierStep}`);
+  await expect(training.getByTestId('continuous-gradient-explanation'))
+    .toContainText(`At selected Step ${earlierStep}`);
+  await expect(training.getByTestId('continuous-changes-explanation'))
+    .toContainText(`At Step ${earlierStep}`);
+  await expect(training.getByTestId('continuous-attention-explanation'))
+    .toContainText(`At Step ${earlierStep}`);
 });
 
 test('model replacement cancels worker updates and keeps earlier snapshots inspectable', async ({ page }) => {
