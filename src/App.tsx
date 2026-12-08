@@ -336,7 +336,8 @@ export function App() {
                         <div className="prediction-heading">
                           <span>{copy.predictionTitle}</span>
                           <span className="prediction-selected">
-                            {copy.topChoice}: {predictionCharacter(decode([selectedPrediction.selectedTokenId]))}
+                            <span>{copy.mostLikelyChoice}: {predictionCharacter(decode([selectedPrediction.topPredictions[0]!.tokenId]))}</span>
+                            <span>{copy.chosenChoice}: {predictionCharacter(decode([selectedPrediction.selectedTokenId]))}</span>
                           </span>
                         </div>
                         <div className="prediction-list">

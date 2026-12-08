@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { countParameters, forward, MODEL_DIMENSIONS, softmaxTrace, type CharacterPrediction, type DecodingSettings, type GenerationStep, type TransformerModel } from '../model.js';
+import { formatEightDecimalNumber } from '../number-format.js';
 import { decode, tokenize } from '../tokenizer.js';
 import { EmbeddingHeatmap } from './EmbeddingHeatmap.js';
 import { LayerInspector } from './LayerInspector.js';
@@ -23,13 +24,9 @@ interface TraceInspectorProps {
 }
 
 function visibleCharacter(character: string): string {
-  if (character === ' ') return 'space';
-  if (character === '\n') return 'newline';
+  if (character === ' ') return inspectorCopy.spaceCharacter;
+  if (character === '\n') return inspectorCopy.newlineCharacter;
   return character;
-}
-
-function formatNumber(value: number): string {
-  return value.toFixed(8);
 }
 
 function TokenSequence({ tokenIds }: { tokenIds: readonly number[] }) {
@@ -76,9 +73,34 @@ function DistributionValues({
       <ol aria-label={title} className="distribution-value-list">
         {Array.from(values, (value, tokenId) => (
           <li data-testid="trace-distribution-value" key={tokenId}>
-            <span>{decode([tokenId]) === ' ' ? 'space' : decode([tokenId]) === '\n' ? 'newline' : decode([tokenId])}</span>
-            <span>Token ID {tokenId}</span>
-            <code aria-label={`${valueName} for token ID ${tokenId}`}>{formatNumber(value)}</code>
+            <span>{visibleCharacter(decode([tokenId]))}</span>
+            <span>{inspectorCopy.tokenIdLabel(tokenId)}</span>
+            <code aria-label={inspectorCopy.valueForToken(valueName, tokenId)}>{formatEightDecimalNumber(value)}</code>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function FinalNormalizedValues({ values, position }: { values: Float64Array; position: number }) {
+  return (
+    <div className="trace-values-section">
+      <h4>{inspectorCopy.finalNormalized}</h4>
+      <p className="final-normalized-context" data-testid="final-context-position">
+        {inspectorCopy.finalContextPosition(position)}
+      </p>
+      <p className="final-normalized-explanation">{inspectorCopy.finalNormalizedExplanation}</p>
+      <ol aria-label={inspectorCopy.finalNormalized} className="trace-value-list">
+        {Array.from(values, (value, dimension) => (
+          <li key={dimension}>
+            <span>{inspectorCopy.dimensionNumber(dimension + 1)}</span>
+            <code
+              aria-label={inspectorCopy.finalNormalizedValue(dimension + 1)}
+              data-testid="final-normalized-value"
+            >
+              {formatEightDecimalNumber(value)}
+            </code>
           </li>
         ))}
       </ol>
@@ -110,6 +132,11 @@ export function TraceInspector({
   const layerTwo = trace.layers[1];
   const finalLogitOffset = (trace.logits.rows - 1) * trace.logits.columns;
   const nextLogits = trace.logits.data.subarray(finalLogitOffset, finalLogitOffset + trace.logits.columns);
+  const finalNormalizedOffset = (trace.finalNormalized.rows - 1) * trace.finalNormalized.columns;
+  const finalNormalized = trace.finalNormalized.data.subarray(
+    finalNormalizedOffset,
+    finalNormalizedOffset + trace.finalNormalized.columns,
+  );
   const nextProbabilities = softmaxTrace(nextLogits, settings.temperature).probabilities;
   const parameters = countParameters(model);
   const temperatureDistribution: CharacterPrediction[] = trace.nextCharacterDistribution.map(
@@ -173,7 +200,7 @@ export function TraceInspector({
             <p>{inspectorCopy.positionLookup(position)}</p>
           </div>
           <p className="embedding-selected-token">
-            Selected: {visibleCharacter(character)} · token ID {tokenId} · position {position}
+            {inspectorCopy.selectedToken(visibleCharacter(character), tokenId, position)}
           </p>
           <EmbeddingHeatmap trace={trace} selectedPosition={position} />
         </div>
@@ -189,7 +216,12 @@ export function TraceInspector({
     }
 
     if (selectedStation === 'Logits') {
-      return <DistributionValues title={inspectorCopy.logits} values={nextLogits} valueName="Logit" />;
+      return (
+        <>
+          <FinalNormalizedValues values={finalNormalized} position={context.length} />
+          <DistributionValues title={inspectorCopy.logits} values={nextLogits} valueName={inspectorCopy.logitValue} />
+        </>
+      );
     }
 
     if (selectedStation === 'Probabilities') {
@@ -221,17 +253,16 @@ export function TraceInspector({
   }
 
   return (
-    <section aria-label="Trace inspector" className="trace-inspector">
+    <section aria-label={inspectorCopy.traceRegion} className="trace-inspector">
       <header className="inspector-header">
         <div>
-          <p className="inspector-eyebrow">Trace inspector</p>
           <h2>{inspectorCopy.title}</h2>
         </div>
-        <div aria-label="Selected model" className="inspector-model-info">
+        <div aria-label={inspectorCopy.selectedModel} className="inspector-model-info">
           <span>{modelDescription}</span>
           <span>{inspectorCopy.modelSeed(model.seed)}</span>
           <span>{inspectorCopy.parameterCount(parameters)}</span>
-          <span>{MODEL_DIMENSIONS.width} dimensions</span>
+          <span>{inspectorCopy.dimensionsCount(MODEL_DIMENSIONS.width)}</span>
         </div>
       </header>
 
@@ -252,7 +283,7 @@ export function TraceInspector({
       <div data-testid="station-detail" className="station-detail">
         <div className="station-detail-heading">
           <h3>{selectedStation}</h3>
-          <span>Position {position}</span>
+          <span>{inspectorCopy.position(position)}</span>
         </div>
         {stationContent()}
       </div>

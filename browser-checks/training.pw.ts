@@ -51,9 +51,11 @@ test('slow motion training explains one real SGD update and preserves earlier ch
   await expect(updatedPrediction).toBeVisible();
   await expect(updatedPrediction).not.toHaveText('—');
   await expect(training).toContainText('New prediction');
-  const chatPrediction = await page.getByRole('region', { name: 'Next character prediction' })
-    .last().getByText(/Top choice:/).textContent();
-  expect(chatPrediction?.replace('Top choice: ', '')).toBe(await updatedPrediction.textContent());
+  const chatPrediction = page.getByRole('region', { name: 'Next character prediction' }).last();
+  await expect(chatPrediction.getByText(/Most likely:/))
+    .toContainText(await updatedPrediction.textContent() ?? '');
+  await expect(chatPrediction.getByText(/Chosen:/))
+    .toContainText(await updatedPrediction.textContent() ?? '');
 
   await training.getByRole('button', { name: 'Reset to seed 1337' }).click();
   await expect(page.getByTestId('chat-turn').last()

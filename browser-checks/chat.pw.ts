@@ -49,6 +49,22 @@ test('an unfamiliar prompt is identified as a memorized-pattern continuation', a
     .getByRole('region', { name: 'Next character prediction' })).toBeVisible();
 });
 
+test('distinguishes the most likely character from the character chosen by sampling', async ({ page }) => {
+  await page.goto('/');
+
+  const inspector = page.getByRole('region', { name: 'Trace inspector' });
+  await inspector.getByRole('button', { name: 'Selection' }).click();
+  await inspector.getByLabel('Decoding strategy').selectOption('sample');
+  await inspector.getByLabel('Temperature').fill('1');
+  await inspector.getByLabel('Sampling seed').fill('1');
+  await inspector.getByRole('button', { name: 'Replay with these settings' }).click();
+  await page.getByRole('button', { name: 'Next character' }).click();
+
+  const prediction = page.getByRole('region', { name: 'Next character prediction' });
+  await expect(prediction).toContainText('Most likely: h');
+  await expect(prediction).toContainText('Chosen: b');
+});
+
 test('the chat and model details stack without horizontal scrolling on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');

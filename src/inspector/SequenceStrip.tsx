@@ -14,8 +14,8 @@ function visibleCharacter(character: string): string {
 }
 
 function characterName(character: string): string {
-  if (character === ' ') return 'space';
-  if (character === '\n') return 'newline';
+  if (character === ' ') return inspectorCopy.spaceCharacter;
+  if (character === '\n') return inspectorCopy.newlineCharacter;
   return character;
 }
 
@@ -30,7 +30,7 @@ export function SequenceStrip({
         const character = decode([tokenId]);
         return (
           <button
-            aria-label={`Select token position ${position + 1}, ${characterName(character)}`}
+            aria-label={inspectorCopy.selectPosition(position + 1, characterName(character))}
             aria-pressed={position === selectedPosition}
             className="trace-sequence-token"
             data-position={position}

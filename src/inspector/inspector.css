@@ -16,15 +16,6 @@
   border-bottom: 1px solid #ecece7;
 }
 
-.inspector-eyebrow {
-  margin: 0 0 6px;
-  color: #788a7e;
-  font-family: SFMono-Regular, Menlo, monospace;
-  font-size: 9px;
-  letter-spacing: .1em;
-  text-transform: uppercase;
-}
-
 .inspector-header h2 {
   margin: 0;
   font-family: 'Avenir Next', 'Segoe UI', sans-serif;
@@ -190,6 +181,8 @@
 .trace-value-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
 .trace-value-list li { padding: 7px 9px; display: flex; justify-content: space-between; gap: 8px; border: 1px solid #e7e9e2; border-radius: 7px; background: #fffefa; color: #7b867e; font-size: 8px; }
 .trace-value-list code { color: #335949; font-size: 9px; }
+.final-normalized-context { margin: 0 0 4px; color: #77827a; font-family: SFMono-Regular, Menlo, monospace; font-size: 9px; }
+.final-normalized-explanation { margin: 0 0 10px; color: #66756c; font-size: 10px; line-height: 1.55; }
 .distribution-value-list { max-height: 310px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; overflow-y: auto; }
 .distribution-value-list li { min-width: 0; padding: 7px 9px; display: grid; grid-template-columns: minmax(36px, .7fr) minmax(67px, 1fr) minmax(75px, auto); align-items: center; gap: 7px; border: 1px solid #e7e9e2; border-radius: 7px; background: #fffefa; color: #77827a; font-size: 8px; }
 .distribution-value-list li > span:first-child { overflow: hidden; color: #42584b; font-family: SFMono-Regular, Menlo, monospace; text-overflow: ellipsis; white-space: nowrap; }

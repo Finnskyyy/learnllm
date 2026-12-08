@@ -119,7 +119,7 @@ export function EmbeddingHeatmap({ trace, selectedPosition }: EmbeddingHeatmapPr
       <p className="embedding-heatmap-help" id="embedding-heatmap-help">
         {inspectorCopy.heatmapHelp}
       </p>
-      <div aria-label="Heatmap color scale" className="embedding-color-scale">
+      <div aria-label={inspectorCopy.heatmapColorScale} className="embedding-color-scale">
         <span>{inspectorCopy.negative}</span>
         <span className="embedding-color-gradient" aria-hidden="true" />
         <span>{inspectorCopy.zero}</span>

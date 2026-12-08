@@ -28,8 +28,8 @@ function bestPrediction(model: TransformerModel) {
 }
 
 function displayCharacter(character: string): string {
-  if (character === '\n') return '↵ newline';
-  if (character === ' ') return 'space';
+  if (character === '\n') return copy.newlineLabel;
+  if (character === ' ') return copy.spaceLabel;
   return character;
 }
 
@@ -126,7 +126,6 @@ export function SlowMotionTraining({
     >
       <div className="slow-motion-header">
         <div>
-          <p className="slow-motion-eyebrow">Training, one step at a time</p>
           <h2 id="slow-motion-title">{copy.slowMotion.title}</h2>
           <p className="slow-motion-description">{copy.slowMotion.description}</p>
         </div>
@@ -142,7 +141,7 @@ export function SlowMotionTraining({
         {copy.slowMotion.trainingBasis(walkthroughDescription)}
       </p>
 
-      <nav className="slow-motion-phases" aria-label="Training phases">
+      <nav className="slow-motion-phases" aria-label={copy.slowMotion.phaseNavigation}>
         {copy.slowMotion.phases.map((label, index) => (
           <button
             className={phase === index ? 'is-selected' : ''}
@@ -163,11 +162,11 @@ export function SlowMotionTraining({
         {phase === 0 && (
           <div>
             <h3>{copy.slowMotion.phases[0]}</h3>
-            <p className="slow-motion-context"><span>Context</span><code>{copy.slowMotion.exampleContext}</code></p>
+            <p className="slow-motion-context"><span>{copy.slowMotion.contextLabel}</span><code>{copy.slowMotion.exampleContext}</code></p>
             <dl className="slow-motion-values">
-              <div><dt>Model prediction</dt><dd>{prediction ? displayCharacter(prediction.character) : '—'}</dd></div>
-              <div><dt>Training target</dt><dd>{displayCharacter(decode([EXAMPLE_TARGET]))}</dd></div>
-              <div><dt>Probability</dt><dd>{prediction ? `${(prediction.probability * 100).toFixed(2)}%` : '—'}</dd></div>
+              <div><dt>{copy.slowMotion.predictionLabel}</dt><dd>{prediction ? displayCharacter(prediction.character) : '—'}</dd></div>
+              <div><dt>{copy.slowMotion.targetLabel}</dt><dd>{displayCharacter(decode([EXAMPLE_TARGET]))}</dd></div>
+              <div><dt>{copy.slowMotion.probabilityLabel}</dt><dd>{prediction ? `${(prediction.probability * 100).toFixed(2)}%` : '—'}</dd></div>
             </dl>
           </div>
         )}
@@ -180,10 +179,10 @@ export function SlowMotionTraining({
               <code>{decode(EXAMPLE_SEQUENCE).replace(/\n/g, ' ↵ ')}</code>
             </p>
             <p className="slow-motion-target-count">
-              Averaged over {EXAMPLE_SEQUENCE.length - 1} shifted next-character targets; each character after the first is one target.
+              {copy.slowMotion.targetCount(EXAMPLE_SEQUENCE.length - 1)}
             </p>
-            <output className="slow-motion-number" aria-label="Example loss">
-              Cross-entropy: {lossAndGradients ? formatNumber(lossAndGradients.loss) : '—'}
+            <output className="slow-motion-number" aria-label={copy.slowMotion.lossOutputLabel}>
+              {copy.slowMotion.lossPrefix} {lossAndGradients ? formatNumber(lossAndGradients.loss) : '—'}
             </output>
           </div>
         )}
@@ -192,8 +191,8 @@ export function SlowMotionTraining({
           <div>
             <h3>{copy.slowMotion.phases[2]}</h3>
             <p>{copy.slowMotion.gradientDetail}</p>
-            <output className="slow-motion-number" aria-label="Selected weight gradient">
-              ∂L/∂w for output.weight[{displayCharacter(selectedCharacter)}, {hiddenComponent}]:
+            <output className="slow-motion-number" aria-label={copy.slowMotion.selectedGradientLabel}>
+              {copy.slowMotion.gradientFormula(displayCharacter(selectedCharacter), hiddenComponent)}
               {' '}{formatNumber(selectedGradient)}
             </output>
           </div>
@@ -201,8 +200,8 @@ export function SlowMotionTraining({
 
         {phase === 3 && (
           <div>
-            <h3>Actual SGD update</h3>
-            <p>SGD changes every parameter using the same loss gradient. Select one output weight to check its arithmetic.</p>
+            <h3>{copy.slowMotion.updateTitle}</h3>
+            <p>{copy.slowMotion.updateDetail}</p>
             <div className="slow-motion-weight-controls">
               <label>
                 <span>{copy.slowMotion.weightCharacter}</span>
@@ -230,13 +229,13 @@ export function SlowMotionTraining({
               </label>
             </div>
             <div className="slow-motion-equation">
-              <span>old weight − learning rate × gradient = new weight</span>
-              <output aria-label="Weight update arithmetic">
+              <span>{copy.slowMotion.updateEquation}</span>
+              <output aria-label={copy.slowMotion.weightUpdateArithmetic}>
                 {formatNumber(weightBefore)} − {formatNumber(LEARNING_RATE)} × {formatNumber(selectedGradient)}
                 {' = '}{formatNumber(updatedWeight)}
               </output>
-              <span>Value read from the updated model</span>
-              <output aria-label="Selected weight in updated model">{formatNumber(updatedWeight)}</output>
+              <span>{copy.slowMotion.updatedValueLabel}</span>
+              <output aria-label={copy.slowMotion.selectedUpdatedWeight}>{formatNumber(updatedWeight)}</output>
             </div>
           </div>
         )}
@@ -245,11 +244,11 @@ export function SlowMotionTraining({
           <div>
             <h3>{copy.slowMotion.phases[4]}</h3>
             <p>{copy.slowMotion.updatedPrediction}</p>
-            <output className="slow-motion-prediction" aria-label="Updated prediction">
+            <output className="slow-motion-prediction" aria-label={copy.slowMotion.updatedPredictionLabel}>
               {newPrediction ? displayCharacter(newPrediction.character) : '—'}
             </output>
             <p className="slow-motion-probability">
-              {newPrediction ? `Probability: ${(newPrediction.probability * 100).toFixed(2)}%` : '—'}
+              {newPrediction ? `${copy.slowMotion.updatedProbabilityPrefix} ${(newPrediction.probability * 100).toFixed(2)}%` : '—'}
             </p>
           </div>
         )}

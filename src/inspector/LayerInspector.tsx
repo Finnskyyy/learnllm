@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { MODEL_DIMENSIONS, type Matrix, type Tensor3D, type TransformerLayerTrace } from '../model.js';
+import { formatEightDecimalNumber } from '../number-format.js';
 import { layerInspectorCopy } from './copy.js';
 import { MatrixHeatmap } from './MatrixHeatmap.js';
 
@@ -31,13 +32,6 @@ function productsForQuery(
     columns: products.components,
     data: products.data.subarray(offset, offset + products.keys * products.components),
   };
-}
-
-function formatNumber(value: number): string {
-  if (value === Number.NEGATIVE_INFINITY) return '−∞';
-  if (value === Number.POSITIVE_INFINITY) return '∞';
-  if (Number.isNaN(value)) return 'NaN';
-  return value.toFixed(8);
 }
 
 export function LayerInspector({ layer, selectedPosition }: LayerInspectorProps) {
@@ -189,15 +183,15 @@ export function LayerInspector({ layer, selectedPosition }: LayerInspectorProps)
             <li key={component}>
               <span>{layerInspectorCopy.component(component + 1)}</span>
               <code aria-label={layerInspectorCopy.queryComponent(component + 1)} data-testid="attention-query-component">
-                {formatNumber(queryValues[component] ?? 0)}
+                {formatEightDecimalNumber(queryValues[component] ?? 0)}
               </code>
               <span>×</span>
               <code aria-label={layerInspectorCopy.keyComponent(component + 1)} data-testid="attention-key-component">
-                {formatNumber(keyValues[component] ?? 0)}
+                {formatEightDecimalNumber(keyValues[component] ?? 0)}
               </code>
               <span>=</span>
               <code aria-label={layerInspectorCopy.productComponent(component + 1)} data-testid="attention-product-component">
-                {formatNumber(product)}
+                {formatEightDecimalNumber(product)}
               </code>
             </li>
           ))}
@@ -207,27 +201,27 @@ export function LayerInspector({ layer, selectedPosition }: LayerInspectorProps)
           <div>
             <h5>{layerInspectorCopy.rawSum}</h5>
             <p>{layerInspectorCopy.rawSumExplanation}</p>
-            <strong data-testid="attention-raw-score">{formatNumber(rawScore)}</strong>
+            <strong data-testid="attention-raw-score">{formatEightDecimalNumber(rawScore)}</strong>
           </div>
           <div>
             <h5>{layerInspectorCopy.scale}</h5>
             <p>{layerInspectorCopy.scaleExplanation(headWidth, Math.sqrt(headWidth))}</p>
             <strong>
-              <span data-testid="attention-scale-factor">{layerInspectorCopy.scaleExpression(headWidth, formatNumber(1 / Math.sqrt(headWidth)))}</span>
+              <span data-testid="attention-scale-factor">{layerInspectorCopy.scaleExpression(headWidth, formatEightDecimalNumber(1 / Math.sqrt(headWidth)))}</span>
               {' · '}
-              <span data-testid="attention-scaled-score">{formatNumber(scaledScore)}</span>
+              <span data-testid="attention-scaled-score">{formatEightDecimalNumber(scaledScore)}</span>
             </strong>
           </div>
           <div>
             <h5>{layerInspectorCopy.causalMask}</h5>
             <p>{layerInspectorCopy.causalMaskExplanation}</p>
             <strong data-testid="attention-mask-status">{allowed ? layerInspectorCopy.allowedPosition : layerInspectorCopy.maskedPosition}</strong>
-            <strong data-testid="attention-final-score">{formatNumber(maskedScore)}</strong>
+            <strong data-testid="attention-final-score">{formatEightDecimalNumber(maskedScore)}</strong>
           </div>
           <div>
             <h5>{layerInspectorCopy.attentionWeight}</h5>
             <p>{layerInspectorCopy.attentionWeightExplanation}</p>
-            <strong data-testid="attention-probability">{formatNumber(attentionWeight)}</strong>
+            <strong data-testid="attention-probability">{formatEightDecimalNumber(attentionWeight)}</strong>
           </div>
         </div>
       </section>

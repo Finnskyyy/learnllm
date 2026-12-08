@@ -1,5 +1,28 @@
 export const continuousTrainingCopy = Object.freeze({
   title: 'Explore continuous training',
+  matrixSeries: Object.freeze([
+    ['tokenEmbedding', 'Token embedding'],
+    ['positionEmbedding', 'Position embedding'],
+  ] as const),
+  block: (number: number) => `Block ${number}`,
+  matrixNames: Object.freeze({
+    queryWeight: 'Query weight',
+    keyWeight: 'Key weight',
+    valueWeight: 'Value weight',
+    attentionOutputWeight: 'Attention output weight',
+    mlpInputWeight: 'MLP input weight',
+    mlpOutputWeight: 'MLP output weight',
+    outputWeight: 'Output weight',
+  }),
+  gradientFor: (matrix: string) => `Gradient for ${matrix}`,
+  rowName: 'row',
+  columnName: 'column',
+  queryToken: 'query token',
+  keyToken: 'key token',
+  weightChange: (rank: number, name: string, row: number, column: number) =>
+    `${rank}. ${name}[${row}, ${column}]`,
+  stepLabel: 'Step',
+  step: (number: number) => `Step ${number}`,
   description: 'Run up to 2,000 Adam steps, with a snapshot every 20 steps, then compare loss, gradients, weight changes, and attention over time.',
   ready: 'Ready to train · the first snapshot records the active model.',
   starting: 'Preparing the first snapshot…',

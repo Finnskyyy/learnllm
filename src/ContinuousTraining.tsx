@@ -8,6 +8,7 @@ import {
   type ChangeEvent,
 } from 'react';
 import { forward, type Matrix, type ModelParameters, type TransformerModel } from './model.js';
+import { formatEightDecimalNumber } from './number-format.js';
 import { continuousTrainingCopy as copy } from './continuous-training-copy.js';
 import { MatrixHeatmap } from './inspector/MatrixHeatmap.js';
 import { tokenize } from './tokenizer.js';
@@ -18,10 +19,7 @@ import './continuous-training.css';
 const MAX_STEPS = 2000;
 const SNAPSHOT_INTERVAL = 20;
 const FIXED_CONTEXT = tokenize('user: hello\nbot: ').tokenIds;
-const MATRIX_SERIES = Object.freeze([
-  ['tokenEmbedding', 'Token embedding'],
-  ['positionEmbedding', 'Position embedding'],
-] as const);
+const MATRIX_SERIES = copy.matrixSeries;
 
 interface ContinuousTrainingProps {
   activeModel: TransformerModel;
@@ -52,17 +50,17 @@ function weightMatrices(parameters: ModelParameters): NamedMatrix[] {
     matrix: parameters[key],
   }));
   for (const [layerIndex, block] of parameters.blocks.entries()) {
-    const layerLabel = `Block ${layerIndex + 1}`;
+    const layerLabel = copy.block(layerIndex + 1);
     matrices.push(
-      { name: `${layerLabel} · Query weight`, matrix: block.query.weight },
-      { name: `${layerLabel} · Key weight`, matrix: block.key.weight },
-      { name: `${layerLabel} · Value weight`, matrix: block.value.weight },
-      { name: `${layerLabel} · Attention output weight`, matrix: block.attentionOutput.weight },
-      { name: `${layerLabel} · MLP input weight`, matrix: block.mlpIn.weight },
-      { name: `${layerLabel} · MLP output weight`, matrix: block.mlpOut.weight },
+      { name: `${layerLabel} · ${copy.matrixNames.queryWeight}`, matrix: block.query.weight },
+      { name: `${layerLabel} · ${copy.matrixNames.keyWeight}`, matrix: block.key.weight },
+      { name: `${layerLabel} · ${copy.matrixNames.valueWeight}`, matrix: block.value.weight },
+      { name: `${layerLabel} · ${copy.matrixNames.attentionOutputWeight}`, matrix: block.attentionOutput.weight },
+      { name: `${layerLabel} · ${copy.matrixNames.mlpInputWeight}`, matrix: block.mlpIn.weight },
+      { name: `${layerLabel} · ${copy.matrixNames.mlpOutputWeight}`, matrix: block.mlpOut.weight },
     );
   }
-  matrices.push({ name: 'Output weight', matrix: parameters.output.weight });
+  matrices.push({ name: copy.matrixNames.outputWeight, matrix: parameters.output.weight });
   return matrices;
 }
 
@@ -122,10 +120,6 @@ function lossCurve(snapshots: readonly AdamTrainingSnapshot[]): string {
   }).join(' ');
 }
 
-function formatValue(value: number): string {
-  return value.toFixed(8);
-}
-
 export const ContinuousTraining = forwardRef<ContinuousTrainingHandle, ContinuousTrainingProps>(
   function ContinuousTraining({ activeModel, onModelSnapshot }, ref) {
     const workerRef = useRef<Worker | null>(null);
@@ -137,7 +131,9 @@ export const ContinuousTraining = forwardRef<ContinuousTrainingHandle, Continuou
     const [isRunning, setIsRunning] = useState(false);
     const [isStopping, setIsStopping] = useState(false);
     const [status, setStatus] = useState<string>(copy.ready);
-    const [selectedMatrixName, setSelectedMatrixName] = useState('Block 1 · Query weight');
+    const [selectedMatrixName, setSelectedMatrixName] = useState(
+      `${copy.block(1)} · ${copy.matrixNames.queryWeight}`,
+    );
 
     useEffect(() => () => workerRef.current?.terminate(), []);
 
@@ -252,7 +248,6 @@ export const ContinuousTraining = forwardRef<ContinuousTrainingHandle, Continuou
       >
         <div className="continuous-training-header">
           <div>
-            <p className="continuous-training-eyebrow">Adam · worker training</p>
             <h2 id="continuous-training-title">{copy.title}</h2>
             <p className="continuous-training-description">{copy.description}</p>
           </div>
@@ -272,7 +267,7 @@ export const ContinuousTraining = forwardRef<ContinuousTrainingHandle, Continuou
           <div className="continuous-training-subheading">
             <h3 id="continuous-loss-title">{copy.lossTitle}</h3>
             <output aria-label={copy.lossValue}>
-              {selectedSnapshot ? formatValue(selectedSnapshot.loss) : '—'}
+              {selectedSnapshot ? formatEightDecimalNumber(selectedSnapshot.loss) : '—'}
             </output>
           </div>
           <svg
@@ -285,8 +280,8 @@ export const ContinuousTraining = forwardRef<ContinuousTrainingHandle, Continuou
             <polyline points={lossCurve(snapshots)} />
           </svg>
           <div className="continuous-training-loss-labels">
-            <span>Step 0 · {snapshots[0] ? formatValue(snapshots[0].loss) : '—'}</span>
-            <span>Step {latestStep} · {snapshots.at(-1) ? formatValue(snapshots.at(-1)!.loss) : '—'}</span>
+            <span>{copy.step(0)} · {snapshots[0] ? formatEightDecimalNumber(snapshots[0].loss) : '—'}</span>
+            <span>{copy.step(latestStep)} · {snapshots.at(-1) ? formatEightDecimalNumber(snapshots.at(-1)!.loss) : '—'}</span>
           </div>
         </section>
 
@@ -304,7 +299,7 @@ export const ContinuousTraining = forwardRef<ContinuousTrainingHandle, Continuou
             onChange={selectSnapshot}
           />
           <output>
-            Step <span data-testid="selected-snapshot-step">{selectedStep}</span>
+            {copy.stepLabel} <span data-testid="selected-snapshot-step">{selectedStep}</span>
           </output>
           <span>{copy.snapshotCount(snapshots.length)}</span>
           <button type="button" onClick={followLatest} disabled={snapshots.length === 0}>
@@ -331,11 +326,11 @@ export const ContinuousTraining = forwardRef<ContinuousTrainingHandle, Continuou
             {selectedGradient ? (
               <div data-testid="gradient-heatmap">
                 <MatrixHeatmap
-                  ariaLabel={`Gradient for ${selectedGradient.name}`}
-                  columnName="column"
+                  ariaLabel={copy.gradientFor(selectedGradient.name)}
+                  columnName={copy.columnName}
                   helpText={copy.gradientHelp}
                   matrix={selectedGradient.matrix}
-                  rowName="row"
+                  rowName={copy.rowName}
                 />
               </div>
             ) : <p className="continuous-training-empty">{copy.noSnapshots}</p>}
@@ -349,10 +344,10 @@ export const ContinuousTraining = forwardRef<ContinuousTrainingHandle, Continuou
             <div data-testid="attention-heatmap">
               <MatrixHeatmap
                 ariaLabel={copy.attentionCanvas}
-                columnName="key token"
+                columnName={copy.keyToken}
                 helpText={copy.attentionHelp}
                 matrix={attention}
-                rowName="query token"
+                rowName={copy.queryToken}
               />
             </div>
           </section>
@@ -368,10 +363,10 @@ export const ContinuousTraining = forwardRef<ContinuousTrainingHandle, Continuou
               <ol>
                 {changes.map((change, index) => (
                   <li key={`${change.name}-${change.row}-${change.column}`}>
-                    <span>{index + 1}. {change.name}[{change.row + 1}, {change.column + 1}]</span>
+                    <span>{copy.weightChange(index + 1, change.name, change.row + 1, change.column + 1)}</span>
                     <code>
-                      {formatValue(change.before)} → {formatValue(change.after)}
-                      {' '}({change.change >= 0 ? '+' : ''}{formatValue(change.change)})
+                      {formatEightDecimalNumber(change.before)} → {formatEightDecimalNumber(change.after)}
+                      {' '}({change.change >= 0 ? '+' : ''}{formatEightDecimalNumber(change.change)})
                     </code>
                   </li>
                 ))}

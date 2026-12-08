@@ -22,6 +22,12 @@ function formatNumber(value: number): string {
   return value.toFixed(12);
 }
 
+function visibleCharacter(character: string): string {
+  if (character === ' ') return inspectorCopy.spaceCharacter;
+  if (character === '\n') return inspectorCopy.newlineCharacter;
+  return character;
+}
+
 function SoftmaxValues({ logits, trace }: { logits: Float64Array; trace: SoftmaxTrace }) {
   return (
     <div className="trace-values-section">
@@ -154,13 +160,13 @@ export function DistributionSelection({
       <p className="selected-output-value" data-testid="selected-output-value">
         {selectedPrediction ? (
           <>
-            {inspectorCopy.chosenCharacter}: {selectedPrediction.character === ' ' ? 'space' : selectedPrediction.character === '\n' ? 'newline' : selectedPrediction.character}
+            {inspectorCopy.chosenCharacter}: {visibleCharacter(selectedPrediction.character)}
             {' · '}{inspectorCopy.tokenId(selectedPrediction.tokenId)}
             {' · '}{inspectorCopy.probability} {formatNumber(selectedPrediction.probability)}
           </>
         ) : (
           <>
-            {inspectorCopy.notYetChosen} {inspectorCopy.mostLikely}: {decode([mostLikelyTokenId]) === ' ' ? 'space' : decode([mostLikelyTokenId]) === '\n' ? 'newline' : decode([mostLikelyTokenId])}
+            {inspectorCopy.notYetChosen} {inspectorCopy.mostLikely}: {visibleCharacter(decode([mostLikelyTokenId]))}
           </>
         )}
       </p>

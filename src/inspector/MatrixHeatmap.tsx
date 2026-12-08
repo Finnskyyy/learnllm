@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Matrix } from '../model.js';
+import { formatEightDecimalNumber } from '../number-format.js';
 
 interface MatrixHeatmapProps {
   matrix: Matrix;
@@ -24,13 +25,6 @@ function colorForValue(value: number, maximum: number): string {
   const channels = neutral.map((channel, index) =>
     Math.round(channel + ((endpoint[index] ?? channel) - channel) * amount));
   return `rgb(${channels[0]}, ${channels[1]}, ${channels[2]})`;
-}
-
-function formatValue(value: number): string {
-  if (value === Number.NEGATIVE_INFINITY) return '−∞';
-  if (value === Number.POSITIVE_INFINITY) return '∞';
-  if (Number.isNaN(value)) return 'NaN';
-  return value.toFixed(8);
 }
 
 export function MatrixHeatmap({ matrix, ariaLabel, rowName, columnName, helpText }: MatrixHeatmapProps) {
@@ -128,7 +122,7 @@ export function MatrixHeatmap({ matrix, ariaLabel, rowName, columnName, helpText
       />
       <div aria-live="polite" className="matrix-cell-readout">
         <span data-testid="layer-heatmap-cell-label">{rowName} {selectedCell.row + 1} · {columnName} {selectedCell.column + 1}</span>
-        <strong data-testid="layer-heatmap-cell-value" data-value={String(cellValue)}>{formatValue(cellValue)}</strong>
+        <strong data-testid="layer-heatmap-cell-value" data-value={String(cellValue)}>{formatEightDecimalNumber(cellValue)}</strong>
       </div>
       <p className="matrix-heatmap-help" id={helpId}>{helpText}</p>
     </div>
