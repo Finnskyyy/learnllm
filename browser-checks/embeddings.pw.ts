@@ -42,7 +42,9 @@ test('follows the actual model input through tokens and embeddings', async ({ pa
       .toHaveText(station);
     await expect(sequence).toHaveJSProperty('textContent', originalSequence);
     if (station === 'Layer 1' || station === 'Layer 2') {
-      await expect(detail.getByTestId('trace-vector-value')).toHaveCount(16);
+      await expect(detail.getByLabel('Layer computation step')).toHaveValue('normalized-attention');
+      await expect(detail.getByLabel('Layer value heatmap')).toBeVisible();
+      await expect(detail.getByTestId('layer-heatmap-cell-value')).toHaveText(/^-?\d+\.\d+$/);
     } else if (station === 'Logits' || station === 'Probabilities') {
       await expect(detail.getByTestId('trace-distribution-value')).toHaveCount(34);
     } else {
