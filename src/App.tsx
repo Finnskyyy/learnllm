@@ -7,14 +7,15 @@ import {
 } from './model.js';
 import { copy } from './copy.js';
 import { loadPretrainedModel } from './pretrained.js';
-import { decode, tokenize } from './tokenizer.js';
+import { decode, tokenize, type Tokenization } from './tokenizer.js';
 import { TRAINING_EXCHANGES } from './training.js';
+import { TraceInspector } from './inspector/TraceInspector.js';
 
 interface ChatTurn {
   prompt: string;
+  tokenization: Tokenization;
   reply: string;
   known: boolean;
-  discardedCharacters: string[];
   ended: boolean;
   replyLimitReached: boolean;
   prediction: GenerationStep | null;
@@ -29,13 +30,14 @@ interface PendingReply {
 const model = loadPretrainedModel();
 const MAX_REPLY_TOKENS = 64;
 const example = TRAINING_EXCHANGES[0]!;
-const exampleTokenization = tokenize(`user: ${example.user}\nbot: `);
+const exampleInput = `user: ${example.user}\nbot: `;
+const exampleTokenization = tokenize(exampleInput);
 const exampleGeneration = generate(model, exampleTokenization.tokenIds);
 const initialTurn: ChatTurn = {
   prompt: example.user,
+  tokenization: exampleTokenization,
   reply: exampleGeneration.generatedText.replace(/\n$/, ''),
   known: true,
-  discardedCharacters: exampleTokenization.discardedCharacters,
   ended: exampleGeneration.stoppedOnNewline,
   replyLimitReached: !exampleGeneration.stoppedOnNewline
     && exampleGeneration.generatedTokenIds.length >= MAX_REPLY_TOKENS,
@@ -56,11 +58,12 @@ export function App() {
   const [draft, setDraft] = useState('');
   const [turns, setTurns] = useState<ChatTurn[]>([initialTurn]);
   const [pendingReply, setPendingReply] = useState<PendingReply | null>(null);
+  const [selectedTurnIndex, setSelectedTurnIndex] = useState(0);
 
   function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const prompt = draft.trim();
-    if (!prompt || pendingReply) return;
+    const prompt = draft;
+    if (!prompt.trim() || pendingReply) return;
 
     const tokenization = tokenize(`user: ${prompt}\nbot: `);
     const known = TRAINING_EXCHANGES.some(
@@ -69,9 +72,9 @@ export function App() {
     const turnIndex = turns.length;
     setTurns((current) => [...current, {
       prompt,
+      tokenization,
       reply: '',
       known,
-      discardedCharacters: tokenization.discardedCharacters,
       ended: false,
       replyLimitReached: false,
       prediction: null,
@@ -81,6 +84,7 @@ export function App() {
       generatedTokenIds: [],
       turnIndex,
     });
+    setSelectedTurnIndex(turnIndex);
     setDraft('');
   }
 
@@ -88,12 +92,12 @@ export function App() {
     if (pendingReply) return;
     const turn = turns[turnIndex];
     if (!turn) return;
-    const tokenization = tokenize(`user: ${turn.prompt}\nbot: `);
     setTurns((current) => current.map((item, index) => index === turnIndex
       ? { ...item, reply: '', ended: false, replyLimitReached: false, prediction: null }
       : item));
+    setSelectedTurnIndex(turnIndex);
     setPendingReply({
-      promptTokenIds: tokenization.tokenIds,
+      promptTokenIds: turn.tokenization.tokenIds,
       generatedTokenIds: [],
       turnIndex,
     });
@@ -130,6 +134,8 @@ export function App() {
       setPendingReply({ ...pendingReply, generatedTokenIds });
     }
   }
+
+  const selectedTurn = turns[selectedTurnIndex] ?? turns[0]!;
 
   return (
     <div className="app-shell">
@@ -177,6 +183,14 @@ export function App() {
                   <article className="message user-message" aria-label={copy.userMessage}>
                     <span className="role-marker">{copy.roleLabels.user}</span>
                     <p>{turn.prompt}</p>
+                    <button
+                      aria-pressed={index === selectedTurnIndex}
+                      className="inspect-prompt-button"
+                      onClick={() => setSelectedTurnIndex(index)}
+                      type="button"
+                    >
+                      {copy.inspectPrompt}
+                    </button>
                   </article>
                   <article className="message bot-message" aria-label={copy.botMessage} aria-live="polite">
                     <span className="role-marker bot-role"><span className="bot-avatar" aria-hidden="true">✳</span>{copy.roleLabels.bot}</span>
@@ -213,8 +227,8 @@ export function App() {
                     {turn.known
                       ? <p className="turn-note known-note">{copy.knownPromptNote}</p>
                       : <p className="turn-note unfamiliar-note">{copy.unfamiliarPromptNote(TRAINING_EXCHANGES.length)}</p>}
-                    {turn.discardedCharacters.length > 0 && (
-                      <p className="turn-note">{copy.skippedCharacters(turn.discardedCharacters.join(' '))}</p>
+                    {turn.tokenization.discardedCharacters.length > 0 && (
+                      <p className="turn-note">{copy.skippedCharacters(turn.tokenization.discardedCharacters.join(' '))}</p>
                     )}
                     {turn.replyLimitReached && <p className="turn-note">{copy.replyLimitReached}</p>}
                     {turn.ended && index === turns.length - 1 && !pendingReply && (
@@ -294,6 +308,13 @@ export function App() {
             </div>
           </aside>
         </div>
+
+        <TraceInspector
+          contextTokenIds={selectedTurn.prediction?.contextTokenIds ?? selectedTurn.tokenization.tokenIds}
+          inputText={selectedTurn.tokenization.originalText}
+          model={model}
+          prediction={selectedTurn.prediction}
+        />
       </main>
     </div>
   );

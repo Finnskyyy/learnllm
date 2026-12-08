@@ -60,6 +60,8 @@ body {
 .message { width: fit-content; max-width: min(85%, 480px); padding: 12px 15px; border-radius: 14px; }
 .message p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
 .user-message { align-self: flex-end; border: 1px solid #dae9e1; border-top-right-radius: 5px; background: #edf6f0; }
+.inspect-prompt-button { margin-top: 8px; padding: 3px 0; display: block; border: 0; background: transparent; color: #638171; font-size: 9px; text-align: left; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; }
+.inspect-prompt-button:hover, .inspect-prompt-button[aria-pressed='true'] { color: #236d5c; text-decoration-color: currentColor; }
 .bot-message { align-self: flex-start; min-width: 180px; border: 1px solid #e8e4f6; border-top-left-radius: 5px; background: #f7f5ff; }
 .role-marker { display: block; margin-bottom: 5px; color: #739185; font-family: SFMono-Regular, Menlo, monospace; font-size: 10px; letter-spacing: .04em; }
 .bot-role { display: flex; align-items: center; gap: 5px; color: #8376ae; }

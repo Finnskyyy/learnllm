@@ -33,6 +33,7 @@ export const copy = Object.freeze({
   botMessage: 'bot message',
   conversationLabel: 'Conversation',
   modelDetails: 'Model details',
+  inspectPrompt: 'Inspect this prompt',
   knownPromptNote: 'Practiced prompt · This question is one of the model’s training examples.',
   unfamiliarPromptNote: (conversationCount: number) => `New prompt · This tiny model has memorized ${conversationCount} conversations. Its reply is a learned text pattern, not an answer based on understanding.`,
   skippedCharacters: (characters: string) => `The tiny vocabulary skipped: ${characters}.`,
