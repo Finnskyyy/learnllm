@@ -3,6 +3,7 @@ import {
   countParameters,
   generate,
   MODEL_DIMENSIONS,
+  type DecodingSettings,
   type GenerationStep,
   type TransformerModel,
 } from './model.js';
@@ -18,11 +19,14 @@ interface ChatTurn {
   prompt: string;
   tokenization: Tokenization;
   model: TransformerModel;
+  modelDescription: string;
+  settings: DecodingSettings;
   reply: string;
   known: boolean;
   ended: boolean;
   replyLimitReached: boolean;
-  prediction: GenerationStep | null;
+  steps: GenerationStep[];
+  selectedStepIndex: number | null;
 }
 
 interface PendingReply {
@@ -30,25 +34,42 @@ interface PendingReply {
   generatedTokenIds: number[];
   turnIndex: number;
   model: TransformerModel;
+  modelDescription: string;
+  settings: DecodingSettings;
 }
 
 const pretrainedModel = loadPretrainedModel();
 const MAX_REPLY_TOKENS = 64;
+const DEFAULT_DECODING_SETTINGS: DecodingSettings = Object.freeze({
+  strategy: 'greedy',
+  temperature: 1,
+  seed: 1,
+});
 
-function createInitialTurn(model: TransformerModel): ChatTurn {
+function createInitialTurn(
+  model: TransformerModel,
+  modelDescription: string,
+  settings: DecodingSettings = DEFAULT_DECODING_SETTINGS,
+): ChatTurn {
   const example = TRAINING_EXCHANGES[0]!;
   const tokenization = tokenize(`user: ${example.user}\nbot: `);
-  const generation = generate(model, tokenization.tokenIds);
+  const generation = generate(model, tokenization.tokenIds, {
+    ...settings,
+    maxNewTokens: MAX_REPLY_TOKENS,
+  });
   return {
     prompt: example.user,
     tokenization,
     model,
+    modelDescription,
+    settings,
     reply: generation.generatedText.replace(/\n$/, ''),
     known: true,
     ended: generation.stoppedOnNewline,
     replyLimitReached: !generation.stoppedOnNewline
       && generation.generatedTokenIds.length >= MAX_REPLY_TOKENS,
-    prediction: generation.steps[0] ?? null,
+    steps: generation.steps,
+    selectedStepIndex: generation.steps.length > 0 ? 0 : null,
   };
 }
 
@@ -66,15 +87,18 @@ export function App() {
   const [draft, setDraft] = useState('');
   const [activeModel, setActiveModel] = useState(pretrainedModel);
   const [activeModelDescription, setActiveModelDescription] = useState('shipped pretrained model');
-  const [turns, setTurns] = useState<ChatTurn[]>(() => [createInitialTurn(pretrainedModel)]);
+  const [turns, setTurns] = useState<ChatTurn[]>(() => [
+    createInitialTurn(pretrainedModel, 'shipped pretrained model'),
+  ]);
   const [pendingReply, setPendingReply] = useState<PendingReply | null>(null);
   const [selectedTurnIndex, setSelectedTurnIndex] = useState(0);
+  const [decodingDraft, setDecodingDraft] = useState<DecodingSettings>(DEFAULT_DECODING_SETTINGS);
 
   function replaceActiveModel(model: TransformerModel, description: string) {
     setActiveModel(model);
     setActiveModelDescription(description);
-    setTurns([createInitialTurn(model)]);
-    setSelectedTurnIndex(0);
+    setTurns((current) => [...current, createInitialTurn(model, description)]);
+    setSelectedTurnIndex(turns.length);
     setPendingReply(null);
     setDraft('');
   }
@@ -93,17 +117,22 @@ export function App() {
       prompt,
       tokenization,
       model: activeModel,
+      modelDescription: activeModelDescription,
+      settings: { ...decodingDraft },
       reply: '',
       known,
       ended: false,
       replyLimitReached: false,
-      prediction: null,
+      steps: [],
+      selectedStepIndex: null,
     }]);
     setPendingReply({
       promptTokenIds: tokenization.tokenIds,
       generatedTokenIds: [],
       turnIndex,
       model: activeModel,
+      modelDescription: activeModelDescription,
+      settings: { ...decodingDraft },
     });
     setSelectedTurnIndex(turnIndex);
     setDraft('');
@@ -113,15 +142,49 @@ export function App() {
     if (pendingReply) return;
     const turn = turns[turnIndex];
     if (!turn) return;
-    setTurns((current) => current.map((item, index) => index === turnIndex
-      ? { ...item, reply: '', ended: false, replyLimitReached: false, prediction: null }
-      : item));
-    setSelectedTurnIndex(turnIndex);
+    const nextTurnIndex = turns.length;
+    setTurns((current) => [...current, {
+      ...turn,
+      reply: '',
+      ended: false,
+      replyLimitReached: false,
+      steps: [],
+      selectedStepIndex: null,
+    }]);
+    setSelectedTurnIndex(nextTurnIndex);
     setPendingReply({
       promptTokenIds: turn.tokenization.tokenIds,
       generatedTokenIds: [],
-      turnIndex,
+      turnIndex: nextTurnIndex,
       model: turn.model,
+      modelDescription: turn.modelDescription,
+      settings: turn.settings,
+    });
+  }
+
+  function replayWithSettings(turnIndex: number) {
+    if (pendingReply) return;
+    const turn = turns[turnIndex];
+    if (!turn) return;
+    const nextTurnIndex = turns.length;
+    const settings = { ...decodingDraft };
+    setTurns((current) => [...current, {
+      ...turn,
+      reply: '',
+      ended: false,
+      replyLimitReached: false,
+      steps: [],
+      selectedStepIndex: null,
+      settings,
+    }]);
+    setSelectedTurnIndex(nextTurnIndex);
+    setPendingReply({
+      promptTokenIds: turn.tokenization.tokenIds,
+      generatedTokenIds: [],
+      turnIndex: nextTurnIndex,
+      model: turn.model,
+      modelDescription: turn.modelDescription,
+      settings,
     });
   }
 
@@ -131,7 +194,11 @@ export function App() {
     const result = generate(
       pendingReply.model,
       [...pendingReply.promptTokenIds, ...pendingReply.generatedTokenIds],
-      { maxNewTokens: 1 },
+      {
+        ...pendingReply.settings,
+        maxNewTokens: 1,
+        randomOffset: pendingReply.generatedTokenIds.length,
+      },
     );
     const selectedTokenId = result.generatedTokenIds[0];
     if (selectedTokenId === undefined) return;
@@ -146,7 +213,8 @@ export function App() {
         reply: ended ? turn.reply : `${turn.reply}${selectedCharacter}`,
         ended,
         replyLimitReached,
-        prediction: result.steps[0] ?? null,
+          steps: [...turn.steps, result.steps[0]!],
+          selectedStepIndex: turn.steps.length,
       }
       : turn));
 
@@ -158,6 +226,14 @@ export function App() {
   }
 
   const selectedTurn = turns[selectedTurnIndex] ?? turns[0]!;
+  const selectedPrediction = selectedTurn.steps[selectedTurn.selectedStepIndex ?? -1] ?? null;
+
+  function selectPrediction(turnIndex: number, stepIndex: number) {
+    setTurns((current) => current.map((turn, index) => index === turnIndex
+      ? { ...turn, selectedStepIndex: stepIndex }
+      : turn));
+    setSelectedTurnIndex(turnIndex);
+  }
 
   return (
     <div className="app-shell">
@@ -201,7 +277,7 @@ export function App() {
 
             <div className="conversation" aria-label={copy.conversationLabel}>
               {turns.map((turn, index) => (
-                <div className="turn" key={`${turn.prompt}-${index}`}>
+                <div className="turn" data-testid="chat-turn" key={`${turn.prompt}-${index}`}>
                   <article className="message user-message" aria-label={copy.userMessage}>
                     <span className="role-marker">{copy.roleLabels.user}</span>
                     <p>{turn.prompt}</p>
@@ -217,23 +293,40 @@ export function App() {
                   <article className="message bot-message" aria-label={copy.botMessage} aria-live="polite">
                     <span className="role-marker bot-role"><span className="bot-avatar" aria-hidden="true">✳</span>{copy.roleLabels.bot}</span>
                     <p className="reply-text">{turn.reply}<span className={index === pendingReply?.turnIndex ? 'typing-caret' : 'typing-caret is-hidden'} aria-hidden="true" /></p>
+                    {turn.steps.length > 0 && (
+                      <nav aria-label={copy.predictionHistory(turn.prompt)} className="prediction-history">
+                        {turn.steps.map((step, stepIndex) => (
+                          <button
+                            aria-label={copy.inspectPrediction(stepIndex + 1)}
+                            aria-pressed={stepIndex === turn.selectedStepIndex}
+                            className="prediction-history-step"
+                            key={`${stepIndex}-${step.selectedTokenId}`}
+                            onClick={() => selectPrediction(index, stepIndex)}
+                            type="button"
+                          >
+                            <span>{stepIndex + 1}</span>
+                            <span>{predictionCharacter(decode([step.selectedTokenId]))}</span>
+                          </button>
+                        ))}
+                      </nav>
+                    )}
                     {turn.ended && (
                       <span className="newline-token" aria-label={copy.newlineExplanation}>
                         {copy.newlineLabel}
                       </span>
                     )}
-                    {turn.prediction && (
+                    {selectedTurnIndex === index && selectedPrediction && (
                       <section className="prediction-panel" aria-label={copy.predictionRegion}>
                         <div className="prediction-heading">
                           <span>{copy.predictionTitle}</span>
                           <span className="prediction-selected">
-                            {copy.topChoice}: {predictionCharacter(decode([turn.prediction.selectedTokenId]))}
+                            {copy.topChoice}: {predictionCharacter(decode([selectedPrediction.selectedTokenId]))}
                           </span>
                         </div>
                         <div className="prediction-list">
-                          {turn.prediction.topPredictions.slice(0, 3).map((prediction) => (
+                          {selectedPrediction.topPredictions.slice(0, 3).map((prediction) => (
                             <div
-                              className={`prediction-candidate${prediction.tokenId === turn.prediction?.selectedTokenId ? ' is-selected' : ''}`}
+                              className={`prediction-candidate${prediction.tokenId === selectedPrediction.selectedTokenId ? ' is-selected' : ''}`}
                               key={prediction.tokenId}
                             >
                               <span className="candidate-token">{predictionCharacter(prediction.character)}</span>
@@ -253,7 +346,7 @@ export function App() {
                       <p className="turn-note">{copy.skippedCharacters(turn.tokenization.discardedCharacters.join(' '))}</p>
                     )}
                     {turn.replyLimitReached && <p className="turn-note">{copy.replyLimitReached}</p>}
-                    {turn.ended && index === turns.length - 1 && !pendingReply && (
+                    {turn.ended && !pendingReply && (
                       <button className="replay-button" type="button" onClick={() => replayReply(index)}>
                         {copy.stepThroughReply}<span aria-hidden="true">↗</span>
                       </button>
@@ -331,10 +424,16 @@ export function App() {
           </aside>
         </div>
         <TraceInspector
-          contextTokenIds={selectedTurn.prediction?.contextTokenIds ?? selectedTurn.tokenization.tokenIds}
+          contextTokenIds={selectedPrediction?.contextTokenIds ?? selectedTurn.tokenization.tokenIds}
           inputText={selectedTurn.tokenization.originalText}
           model={selectedTurn.model}
-          prediction={selectedTurn.prediction}
+          modelDescription={selectedTurn.modelDescription}
+          prediction={selectedPrediction}
+          settings={selectedTurn.settings}
+          decodingDraft={decodingDraft}
+          onDecodingDraftChange={setDecodingDraft}
+          onReplayWithSettings={() => replayWithSettings(selectedTurnIndex)}
+          replayDisabled={Boolean(pendingReply)}
         />
         <SlowMotionTraining
           activeModel={activeModel}

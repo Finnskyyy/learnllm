@@ -174,6 +174,25 @@ describe('transformer model', () => {
     expect(lastReplay.temperatureTrace).toEqual(generation.finalTemperatureTrace);
   });
 
+  it('continues the seeded sampling sequence one token at a time', () => {
+    const model = createModel(17);
+    const prompt = tokenize('user: hi\nbot:').tokenIds;
+    const options = { strategy: 'sample' as const, seed: 2026, temperature: 1 };
+    const complete = generate(model, prompt, { ...options, maxNewTokens: 16 });
+    const generatedTokenIds: number[] = [];
+
+    while (generatedTokenIds.length < complete.generatedTokenIds.length) {
+      const step = generate(
+        model,
+        [...prompt, ...generatedTokenIds],
+        { ...options, maxNewTokens: 1, randomOffset: generatedTokenIds.length },
+      ).generatedTokenIds[0]!;
+      generatedTokenIds.push(step);
+    }
+
+    expect(generatedTokenIds).toEqual(complete.generatedTokenIds);
+  });
+
   it('records temperature scaling and softmax normalization for generation', () => {
     const model = createModel(17);
     const prompt = tokenize('user: hi\nbot:').tokenIds;

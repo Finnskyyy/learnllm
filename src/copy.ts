@@ -34,6 +34,8 @@ export const copy = Object.freeze({
   conversationLabel: 'Conversation',
   modelDetails: 'Model details',
   inspectPrompt: 'Inspect this prompt',
+  predictionHistory: (prompt: string) => `Predictions for ${prompt}`,
+  inspectPrediction: (number: number) => `Inspect prediction ${number}`,
   slowMotion: Object.freeze({
     title: 'Watch one weight learn',
     description: 'Reset the chat to seeded random weights, then inspect one real SGD step.',

@@ -1,17 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
-import { countParameters, forward, MODEL_DIMENSIONS, type GenerationStep, type TransformerModel } from '../model.js';
+import { countParameters, forward, MODEL_DIMENSIONS, softmaxTrace, type CharacterPrediction, type DecodingSettings, type GenerationStep, type TransformerModel } from '../model.js';
 import { decode, tokenize } from '../tokenizer.js';
 import { EmbeddingHeatmap } from './EmbeddingHeatmap.js';
 import { inspectorCopy } from './copy.js';
 import { SequenceStrip } from './SequenceStrip.js';
+import { DistributionSelection } from './DistributionSelection.js';
 import { StationNavigation, type StationName } from './StationNavigation.js';
 import './inspector.css';
 
 interface TraceInspectorProps {
   model: TransformerModel;
+  modelDescription: string;
   inputText: string;
   contextTokenIds: number[];
   prediction: GenerationStep | null;
+  settings: DecodingSettings;
+  decodingDraft: DecodingSettings;
+  onDecodingDraftChange: (settings: DecodingSettings) => void;
+  onReplayWithSettings: () => void;
+  replayDisabled: boolean;
 }
 
 function visibleCharacter(character: string): string {
@@ -94,7 +101,18 @@ function DistributionValues({
   );
 }
 
-export function TraceInspector({ model, inputText, contextTokenIds, prediction }: TraceInspectorProps) {
+export function TraceInspector({
+  model,
+  modelDescription,
+  inputText,
+  contextTokenIds,
+  prediction,
+  settings,
+  decodingDraft,
+  onDecodingDraftChange,
+  onReplayWithSettings,
+  replayDisabled,
+}: TraceInspectorProps) {
   const [selectedStation, setSelectedStation] = useState<StationName>('Text');
   const [selectedPosition, setSelectedPosition] = useState(0);
   const tokenization = useMemo(() => tokenize(inputText), [inputText]);
@@ -108,14 +126,14 @@ export function TraceInspector({ model, inputText, contextTokenIds, prediction }
   const layerTwo = trace.layers[1]?.output;
   const finalLogitOffset = (trace.logits.rows - 1) * trace.logits.columns;
   const nextLogits = trace.logits.data.subarray(finalLogitOffset, finalLogitOffset + trace.logits.columns);
-  const nextProbabilities = trace.nextCharacterSoftmax.probabilities;
+  const nextProbabilities = softmaxTrace(nextLogits, settings.temperature).probabilities;
   const parameters = countParameters(model);
+  const temperatureDistribution: CharacterPrediction[] = trace.nextCharacterDistribution.map(
+    (item) => ({ ...item, probability: nextProbabilities[item.tokenId]! }),
+  );
   const selectedPrediction = prediction
-    ? trace.nextCharacterDistribution[prediction.selectedTokenId]
+    ? temperatureDistribution[prediction.selectedTokenId]
     : undefined;
-  const mostLikely = trace.nextCharacterDistribution
-    .slice()
-    .sort((left, right) => right.probability - left.probability || left.tokenId - right.tokenId)[0];
 
   useEffect(() => {
     setSelectedPosition(0);
@@ -191,22 +209,30 @@ export function TraceInspector({ model, inputText, contextTokenIds, prediction }
     }
 
     if (selectedStation === 'Probabilities') {
-      return <DistributionValues title={inspectorCopy.probabilities} values={nextProbabilities} valueName="Probability" />;
+      return (
+        <DistributionSelection
+          station="Probabilities"
+          logits={nextLogits}
+          settings={settings}
+          decodingDraft={decodingDraft}
+          onDecodingDraftChange={onDecodingDraftChange}
+          onReplayWithSettings={onReplayWithSettings}
+          replayDisabled={replayDisabled}
+        />
+      );
     }
 
     return (
-      <div className="trace-values-section">
-        <h4>{inspectorCopy.selection}</h4>
-        {selectedPrediction ? (
-          <p className="selected-output-value">
-            {inspectorCopy.chosenCharacter}: {visibleCharacter(selectedPrediction.character)} · token ID {selectedPrediction.tokenId} · probability {formatNumber(selectedPrediction.probability)}
-          </p>
-        ) : (
-          <p className="selected-output-value">
-            {inspectorCopy.notYetChosen} {inspectorCopy.mostLikely}: {mostLikely ? visibleCharacter(mostLikely.character) : ''}
-          </p>
-        )}
-      </div>
+      <DistributionSelection
+        station="Selection"
+        logits={nextLogits}
+        settings={settings}
+        decodingDraft={decodingDraft}
+        selectedPrediction={selectedPrediction}
+        onDecodingDraftChange={onDecodingDraftChange}
+        onReplayWithSettings={onReplayWithSettings}
+        replayDisabled={replayDisabled}
+      />
     );
   }
 
@@ -218,6 +244,7 @@ export function TraceInspector({ model, inputText, contextTokenIds, prediction }
           <h2>{inspectorCopy.title}</h2>
         </div>
         <div aria-label="Selected model" className="inspector-model-info">
+          <span>{modelDescription}</span>
           <span>{inspectorCopy.modelSeed(model.seed)}</span>
           <span>{inspectorCopy.parameterCount(parameters)}</span>
           <span>{MODEL_DIMENSIONS.width} dimensions</span>

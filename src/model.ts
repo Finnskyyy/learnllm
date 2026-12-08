@@ -403,7 +403,7 @@ function attention(
   };
 }
 
-function softmaxTrace(logits: Float64Array, temperature = 1): SoftmaxTrace {
+export function softmaxTrace(logits: Float64Array, temperature = 1): SoftmaxTrace {
   const scaledLogits = new Float64Array(logits.length);
   const exponentials = new Float64Array(logits.length);
   const probabilities = new Float64Array(logits.length);
@@ -569,12 +569,16 @@ export function forward(
 
 export type GenerationStrategy = 'greedy' | 'sample';
 
-export interface GenerationOptions {
-  strategy?: GenerationStrategy;
-  temperature?: number;
-  seed?: number;
+export interface DecodingSettings {
+  strategy: GenerationStrategy;
+  temperature: number;
+  seed: number;
+}
+
+export interface GenerationOptions extends Partial<DecodingSettings> {
   maxNewTokens?: number;
   topK?: number;
+  randomOffset?: number;
 }
 
 export interface GenerationStep {
@@ -652,14 +656,19 @@ export function generate(
   const seed = options.seed ?? 1;
   const maxNewTokens = options.maxNewTokens ?? MODEL_DIMENSIONS.contextLength;
   const topK = options.topK ?? 5;
+  const randomOffset = options.randomOffset ?? 0;
   if (temperature < 0 || (strategy === 'sample' && temperature === 0)) {
     throw new RangeError('Sampling temperature must be greater than zero.');
   }
   if (!Number.isInteger(maxNewTokens) || maxNewTokens < 0) {
     throw new RangeError('Maximum new tokens must be a non-negative integer.');
   }
+  if (!Number.isInteger(randomOffset) || randomOffset < 0) {
+    throw new RangeError('Random offset must be a non-negative integer.');
+  }
 
   const random = seededRandom(seed);
+  for (let draw = 0; draw < randomOffset; draw += 1) random();
   const generatedTokenIds: number[] = [];
   const steps: GenerationStep[] = [];
   let finalTrace: ForwardTrace | null = null;
