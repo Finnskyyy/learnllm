@@ -47,8 +47,8 @@ export const copy = Object.freeze({
         target: 'probabilities-selection',
         title: 'Probabilities drive selection',
         description: Object.freeze({
-          beginner: 'See how the model ranks possible next characters and chooses one.',
-          advanced: 'Trace softmax probabilities and the decoding rule that selects a character.',
+          beginner: 'Logits station starts with the final normalized vector: 16 numbers from the last context position become a score for each character. In Probabilities, trace a character through the recorded temperature, shifted exponential, and division by the displayed sum. Selection shows whether this turn takes the top chance or samples from all chances; the chosen character then joins the context for the next prediction.',
+          advanced: 'From the final context vector h, the output layer computes z[k] = Wout[k] · h + b[k] for 34 characters. In Probabilities, follow p[k] = exp(z[k] / T - m) / S using this turn’s temperature T, shared maximum m, and normalization sum S. Selection applies this turn’s greedy or seeded-sampling rule, then appends the chosen token to context for the next prediction.',
         }),
       }),
       Object.freeze({
