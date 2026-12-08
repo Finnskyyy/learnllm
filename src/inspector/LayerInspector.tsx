@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { MODEL_DIMENSIONS, type Matrix, type Tensor3D, type TransformerLayerTrace } from '../model.js';
 import { formatEightDecimalNumber } from '../number-format.js';
-import { layerInspectorCopy } from './copy.js';
+import { layerInspectorCopy, type ExplanationByLevel } from './copy.js';
+import { LayerStageSummary } from './LayerStageSummary.js';
 import { MatrixHeatmap } from './MatrixHeatmap.js';
 
 interface LayerInspectorProps {
   layer: TransformerLayerTrace;
   selectedPosition: number;
+  layerNumber: 1 | 2;
 }
 
 type LayerStageId = typeof layerInspectorCopy.stages[number]['id'];
@@ -34,11 +36,12 @@ function productsForQuery(
   };
 }
 
-export function LayerInspector({ layer, selectedPosition }: LayerInspectorProps) {
+export function LayerInspector({ layer, selectedPosition, layerNumber }: LayerInspectorProps) {
   const [selectedStageId, setSelectedStageId] = useState<LayerStageId>('normalized-attention');
   const [head, setHead] = useState(0);
   const [queryPosition, setQueryPosition] = useState(selectedPosition);
   const [keyPosition, setKeyPosition] = useState(0);
+  const [heatmapCell, setHeatmapCell] = useState({ row: 0, column: 0 });
   const contextLength = layer.normalizedAttention.rows;
   const axes = layerInspectorCopy.matrixAxes;
   const query = Math.max(0, Math.min(contextLength - 1, queryPosition));
@@ -114,6 +117,63 @@ export function LayerInspector({ layer, selectedPosition }: LayerInspectorProps)
   const maskedScore = layer.attentionScores.data[scoreIndex] ?? 0;
   const attentionWeight = layer.attentionWeights.data[scoreIndex] ?? 0;
   const allowed = key <= query;
+  const clampedCellRow = Math.max(0, Math.min(selectedMatrix.matrix.rows - 1, heatmapCell.row));
+  const clampedCellColumn = Math.max(0, Math.min(selectedMatrix.matrix.columns - 1, heatmapCell.column));
+  const selectedCellLabel = `${selectedMatrix.rowName} ${clampedCellRow + 1} · ${selectedMatrix.columnName} ${clampedCellColumn + 1}`;
+  const selectedCellValue = formatEightDecimalNumber(
+    selectedMatrix.matrix.data[clampedCellRow * selectedMatrix.matrix.columns + clampedCellColumn] ?? 0,
+  );
+  const componentProducts = products.map((product, component) =>
+    `${formatEightDecimalNumber(queryValues[component] ?? 0)} × ${formatEightDecimalNumber(keyValues[component] ?? 0)} = ${formatEightDecimalNumber(product)}`,
+  ).join('; ');
+  let attentionDetail: ExplanationByLevel | undefined;
+  if (selectedStageId === 'query-key-products') {
+    attentionDetail = layerInspectorCopy.attentionArithmetic.componentProducts(
+      head + 1,
+      query + 1,
+      key + 1,
+      componentProducts,
+      formatEightDecimalNumber(rawScore),
+      formatEightDecimalNumber(scaledScore),
+      allowed,
+      formatEightDecimalNumber(attentionWeight),
+    );
+  } else if (selectedStageId === 'raw-scores') {
+    attentionDetail = layerInspectorCopy.attentionArithmetic.rawScore(
+      head + 1,
+      query + 1,
+      key + 1,
+      componentProducts,
+      formatEightDecimalNumber(rawScore),
+    );
+  } else if (selectedStageId === 'scaled-scores') {
+    attentionDetail = layerInspectorCopy.attentionArithmetic.scaledScore(
+      head + 1,
+      query + 1,
+      key + 1,
+      formatEightDecimalNumber(rawScore),
+      formatEightDecimalNumber(scaledScore),
+    );
+  } else if (selectedStageId === 'masked-scores') {
+    attentionDetail = layerInspectorCopy.attentionArithmetic.maskedScore(
+      head + 1,
+      query + 1,
+      key + 1,
+      formatEightDecimalNumber(scaledScore),
+      allowed,
+      formatEightDecimalNumber(maskedScore),
+      formatEightDecimalNumber(attentionWeight),
+    );
+  } else if (selectedStageId === 'attention-weights') {
+    attentionDetail = layerInspectorCopy.attentionArithmetic.attentionWeight(
+      head + 1,
+      query + 1,
+      key + 1,
+      formatEightDecimalNumber(maskedScore),
+      allowed,
+      formatEightDecimalNumber(attentionWeight),
+    );
+  }
 
   return (
     <section aria-label={layerInspectorCopy.region} className="layer-inspector">
@@ -130,10 +190,13 @@ export function LayerInspector({ layer, selectedPosition }: LayerInspectorProps)
         </select>
       </label>
 
-      <div className="layer-stage-summary">
-        <h4 data-testid="layer-stage-title">{stage.label}</h4>
-        <p data-testid="layer-stage-explanation">{stage.explanation}</p>
-      </div>
+      <LayerStageSummary
+        attentionDetail={attentionDetail}
+        layerNumber={layerNumber}
+        selectedCellLabel={selectedCellLabel}
+        selectedCellValue={selectedCellValue}
+        stage={stage}
+      />
 
       <MatrixHeatmap
         ariaLabel={layerInspectorCopy.valueHeatmap}
@@ -141,6 +204,7 @@ export function LayerInspector({ layer, selectedPosition }: LayerInspectorProps)
         helpText={layerInspectorCopy.heatmapHelp}
         key={`${selectedStageId}-${head}-${query}`}
         matrix={selectedMatrix.matrix}
+        onSelectionChange={setHeatmapCell}
         rowName={selectedMatrix.rowName}
       />
 

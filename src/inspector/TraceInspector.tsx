@@ -208,11 +208,11 @@ export function TraceInspector({
     }
 
     if (selectedStation === 'Layer 1' && layerOne) {
-      return <LayerInspector key={selectedStation} layer={layerOne} selectedPosition={position} />;
+      return <LayerInspector key={selectedStation} layer={layerOne} layerNumber={1} selectedPosition={position} />;
     }
 
     if (selectedStation === 'Layer 2' && layerTwo) {
-      return <LayerInspector key={selectedStation} layer={layerTwo} selectedPosition={position} />;
+      return <LayerInspector key={selectedStation} layer={layerTwo} layerNumber={2} selectedPosition={position} />;
     }
 
     if (selectedStation === 'Logits') {
