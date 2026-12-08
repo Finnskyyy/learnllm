@@ -9,6 +9,7 @@ import { copy } from './copy.js';
 import { loadPretrainedModel } from './pretrained.js';
 import { decode, tokenize } from './tokenizer.js';
 import { TRAINING_EXCHANGES } from './training.js';
+import { TokenizersComparison } from './TokenizersComparison.js';
 
 interface ChatTurn {
   prompt: string;
@@ -294,6 +295,7 @@ export function App() {
             </div>
           </aside>
         </div>
+        <TokenizersComparison />
       </main>
     </div>
   );
