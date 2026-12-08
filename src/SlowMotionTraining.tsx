@@ -16,6 +16,7 @@ const EXAMPLE_SEQUENCE = tokenize(`user: ${EXAMPLE.user}\nbot: ${EXAMPLE.bot}\n`
 const EXAMPLE_TARGET = tokenize(EXAMPLE.bot).tokenIds[0]!;
 
 interface SlowMotionTrainingProps {
+  activeModel: TransformerModel;
   activeModelDescription: string;
   onModelChange: (model: TransformerModel, description: string) => void;
 }
@@ -47,16 +48,15 @@ function strongestOutputWeight(gradients: Float64Array): number {
 }
 
 export function SlowMotionTraining({
+  activeModel,
   activeModelDescription,
   onModelChange,
 }: SlowMotionTrainingProps) {
-  // Keep the inspectable random version separate from the shipped chat model.
-  const [seededModel, setSeededModel] = useState(() => createModel(SEED));
+  const [trainingModel, setTrainingModel] = useState(activeModel);
+  const [hasReset, setHasReset] = useState(false);
   const [phase, setPhase] = useState(0);
   const [updatedModel, setUpdatedModel] = useState<TransformerModel | null>(null);
   const [selectedWeightIndex, setSelectedWeightIndex] = useState<number | null>(null);
-
-  const trainingModel = seededModel;
 
   const lossAndGradients = useMemo(
     () => trainingModel ? computeLossAndGradients(trainingModel, [EXAMPLE_SEQUENCE]) : null,
@@ -82,7 +82,8 @@ export function SlowMotionTraining({
   function resetToSeed() {
     // A fresh object keeps the before and after model versions independent for replay.
     const resetModel = createModel(SEED);
-    setSeededModel(resetModel);
+    setTrainingModel(resetModel);
+    setHasReset(true);
     setUpdatedModel(null);
     setSelectedWeightIndex(null);
     setPhase(0);
@@ -90,6 +91,7 @@ export function SlowMotionTraining({
   }
 
   function selectPhase(nextPhase: number) {
+    if (!hasReset) return;
     if ((nextPhase === 3 || nextPhase === 4) && !updatedModel && trainingModel && lossAndGradients) {
       const nextModel = applySgdUpdate(
         trainingModel,
@@ -138,6 +140,7 @@ export function SlowMotionTraining({
             type="button"
             aria-label={label}
             aria-pressed={phase === index}
+            disabled={!hasReset}
             onClick={() => selectPhase(index)}
           >
             <span className="slow-motion-phase-number">{index + 1}</span>
@@ -163,8 +166,11 @@ export function SlowMotionTraining({
           <div>
             <h3>{copy.slowMotion.phases[1]}</h3>
             <p>{copy.slowMotion.lossDetail}</p>
+            <p className="slow-motion-sequence">
+              <code>{decode(EXAMPLE_SEQUENCE).replace(/\n/g, ' ↵ ')}</code>
+            </p>
             <p className="slow-motion-target-count">
-              Averaged over {EXAMPLE_SEQUENCE.length - 1} shifted next-character targets in this exchange.
+              Averaged over {EXAMPLE_SEQUENCE.length - 1} shifted next-character targets; each character after the first is one target.
             </p>
             <output className="slow-motion-number" aria-label="Example loss">
               Cross-entropy: {lossAndGradients ? formatNumber(lossAndGradients.loss) : '—'}

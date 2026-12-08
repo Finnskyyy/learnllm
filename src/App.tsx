@@ -311,6 +311,7 @@ export function App() {
           </aside>
         </div>
         <SlowMotionTraining
+          activeModel={activeModel}
           activeModelDescription={activeModelDescription}
           onModelChange={replaceActiveModel}
         />

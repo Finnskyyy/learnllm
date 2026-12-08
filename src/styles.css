@@ -175,6 +175,7 @@ body {
 .slow-motion-phases { display: flex; overflow-x: auto; gap: 7px; padding-bottom: 3px; }
 .slow-motion-phases button { min-height: 39px; padding: 0 12px; display: inline-flex; align-items: center; gap: 7px; flex-shrink: 0; border: 1px solid #e6e8e2; border-radius: 9px; background: #fff; color: #718078; font-size: 10px; }
 .slow-motion-phases button:hover { border-color: #c7d9ce; background: #f7faf6; }
+.slow-motion-phases button:disabled { cursor: not-allowed; opacity: .56; }
 .slow-motion-phases button.is-selected { border-color: #9dbdac; background: #edf6ef; color: #286d59; }
 .slow-motion-phase-number { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 6px; background: #f2f3ef; color: #86948b; font-family: SFMono-Regular, Menlo, monospace; font-size: 9px; }
 .slow-motion-phases button.is-selected .slow-motion-phase-number { background: #dcece1; color: #286d59; }
@@ -184,6 +185,9 @@ body {
 .slow-motion-context { display: flex; align-items: center; gap: 13px; }
 .slow-motion-context span, .slow-motion-values dt { color: #818a84; font-size: 10px; }
 .slow-motion-context code { padding: 6px 9px; border-radius: 6px; background: #f3f4f0; color: #476254; font-family: SFMono-Regular, Menlo, monospace; font-size: 10px; }
+.slow-motion-phase-content p.slow-motion-sequence { margin: 0 0 5px; }
+.slow-motion-sequence code { padding: 5px 8px; border-radius: 6px; background: #f3f4f0; color: #476254; font-family: SFMono-Regular, Menlo, monospace; font-size: 10px; }
+.slow-motion-phase-content p.slow-motion-target-count { margin: 0 0 13px; font-size: 10px; }
 .slow-motion-values { margin: 16px 0 0; display: flex; flex-wrap: wrap; gap: 30px; }
 .slow-motion-values div { display: flex; flex-direction: column; gap: 5px; }
 .slow-motion-values dd { margin: 0; color: #286d59; font-family: SFMono-Regular, Menlo, monospace; font-size: 12px; font-weight: 600; }

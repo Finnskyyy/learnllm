@@ -8,12 +8,14 @@ test('slow motion training explains one real SGD update and replaces the chat mo
   for (const phase of ['Prediction', 'Loss', 'Backward pass', 'SGD update', 'New prediction']) {
     await expect(training.getByRole('button', { name: phase, exact: true })).toBeVisible();
   }
+  await expect(training.getByRole('button', { name: 'Loss', exact: true })).toBeDisabled();
 
   const initialReply = page.getByRole('article', { name: 'bot message' }).first()
     .getByRole('paragraph').first();
   await expect(initialReply).toHaveText('hi!');
   await training.getByRole('button', { name: 'Reset to seed 1337' }).click();
   await expect(training).toContainText('Active chat model: seeded random · seed 1337');
+  await expect(training.getByRole('button', { name: 'Loss', exact: true })).toBeEnabled();
   const seededReply = await initialReply.textContent();
   expect(seededReply).not.toBe('hi!');
 
