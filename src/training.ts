@@ -493,17 +493,17 @@ export function computeLossAndGradients(
   return { loss: totalLoss * inverseTargetCount, gradients };
 }
 
-function decodeReplies(model: TransformerModel): string[] {
-  return TRAINING_EXCHANGES.map(({ user }) => {
-    const prompt = tokenize(`user: ${user}\nbot: `).tokenIds;
-    return generate(model, prompt, {
-      strategy: 'greedy',
-      maxNewTokens: MODEL_DIMENSIONS.contextLength,
-    }).generatedText;
-  });
+export interface AdamTrainingSnapshot extends LossAndGradients {
+  step: number;
+  model: TransformerModel;
 }
 
-export function trainModel(options: TrainingOptions = {}): TrainingResult {
+export interface AdamTrainingSession {
+  step(): number;
+  snapshot(): AdamTrainingSnapshot;
+}
+
+function validatedTrainingSettings(options: TrainingOptions): TrainingSettings {
   const settings = { ...DEFAULT_TRAINING_OPTIONS, ...options };
   if (!Number.isInteger(settings.steps) || settings.steps < 0) {
     throw new RangeError('Training steps must be a non-negative integer.');
@@ -512,23 +512,39 @@ export function trainModel(options: TrainingOptions = {}): TrainingResult {
     || !(settings.beta2 >= 0 && settings.beta2 < 1) || !(settings.epsilon > 0)) {
     throw new RangeError('Adam requires a positive learning rate and epsilon and betas in [0, 1).');
   }
+  return settings;
+}
 
-  const model = createModel(settings.seed);
+export function createAdamTrainingSession(
+  initialModel: TransformerModel,
+  options: TrainingOptions = {},
+): AdamTrainingSession {
+  const settings = validatedTrainingSettings(options);
   const sequences = createTrainingSequences();
   const targetCount = validateSequences(sequences);
   if (targetCount !== 276) {
     throw new Error(`The ordered corpus must contain 276 next-character targets, received ${targetCount}.`);
   }
-  const initialLoss = trainingLoss(model, sequences);
+
+  const model: TransformerModel = {
+    seed: initialModel.seed,
+    parameters: copyParameters(initialModel.parameters),
+  };
   const firstMoments = parameterArrays(zeroParametersLike(model.parameters));
   const secondMoments = parameterArrays(zeroParametersLike(model.parameters));
   const parameters = parameterArrays(model.parameters);
+  let stepNumber = 0;
 
-  for (let step = 1; step <= settings.steps; step += 1) {
-    const { gradients } = computeLossAndGradients(model, sequences);
+  function step(): number {
+    if (stepNumber >= settings.steps) {
+      throw new RangeError('Training session reached its configured step limit.');
+    }
+
+    const { loss, gradients } = computeLossAndGradients(model, sequences);
     const gradientArrays = parameterArrays(gradients);
-    const firstCorrection = 1 - settings.beta1 ** step;
-    const secondCorrection = 1 - settings.beta2 ** step;
+    const nextStep = stepNumber + 1;
+    const firstCorrection = 1 - settings.beta1 ** nextStep;
+    const secondCorrection = 1 - settings.beta2 ** nextStep;
     for (let group = 0; group < parameters.length; group += 1) {
       const parameterValues = parameters[group]!;
       const gradientValues = gradientArrays[group]!;
@@ -546,16 +562,48 @@ export function trainModel(options: TrainingOptions = {}): TrainingResult {
           / (Math.sqrt(correctedSecond) + settings.epsilon);
       }
     }
+    stepNumber = nextStep;
+    return loss;
   }
 
-  const loss = trainingLoss(model, sequences);
+  function snapshot(): AdamTrainingSnapshot {
+    const { loss, gradients } = computeLossAndGradients(model, sequences);
+    return {
+      step: stepNumber,
+      model: { seed: model.seed, parameters: copyParameters(model.parameters) },
+      loss,
+      gradients,
+    };
+  }
+
+  return { step, snapshot };
+}
+
+function decodeReplies(model: TransformerModel): string[] {
+  return TRAINING_EXCHANGES.map(({ user }) => {
+    const prompt = tokenize(`user: ${user}\nbot: `).tokenIds;
+    return generate(model, prompt, {
+      strategy: 'greedy',
+      maxNewTokens: MODEL_DIMENSIONS.contextLength,
+    }).generatedText;
+  });
+}
+
+export function trainModel(options: TrainingOptions = {}): TrainingResult {
+  const settings = validatedTrainingSettings(options);
+  const model = createModel(settings.seed);
+  const session = createAdamTrainingSession(model, settings);
+  const initialLoss = session.snapshot().loss;
+
+  for (let step = 0; step < settings.steps; step += 1) session.step();
+  const finalSnapshot = session.snapshot();
   return {
-    model,
+    model: finalSnapshot.model,
     settings,
-    seed: model.seed,
+    seed: finalSnapshot.model.seed,
     steps: settings.steps,
-    loss,
+    loss: finalSnapshot.loss,
     initialLoss,
-    decodedReplies: decodeReplies(model),
+    decodedReplies: decodeReplies(finalSnapshot.model),
   };
 }

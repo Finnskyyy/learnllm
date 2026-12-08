@@ -1,13 +1,39 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeLossAndGradients,
+  createAdamTrainingSession,
   createModel,
+  createTrainingSequences,
   trainModel,
   trainingLoss,
   tokenize,
 } from '../src/index.js';
 
 describe('training core', () => {
+  it('steps Adam from a supplied model while preserving earlier model snapshots', () => {
+    const startingModel = createModel(1337);
+    const startingOutputWeights = startingModel.parameters.output.weight.data.slice();
+    const session = createAdamTrainingSession(startingModel, { steps: 1 });
+    const before = session.snapshot();
+
+    expect(before.model).not.toBe(startingModel);
+    expect(before.loss).toBeCloseTo(trainingLoss(startingModel, createTrainingSequences()), 14);
+    session.step();
+
+    const after = session.snapshot();
+    const oneStep = trainModel({ seed: 1337, steps: 1 });
+    expect(Array.from(after.model.parameters.output.weight.data)).toEqual(
+      Array.from(oneStep.model.parameters.output.weight.data),
+    );
+    expect(Array.from(startingModel.parameters.output.weight.data)).toEqual(
+      Array.from(startingOutputWeights),
+    );
+    expect(Array.from(before.model.parameters.output.weight.data)).toEqual(
+      Array.from(startingOutputWeights),
+    );
+    expect(after.loss).toBeCloseTo(trainingLoss(after.model, createTrainingSequences()), 14);
+  });
+
   it('matches central differences across embeddings, both blocks, final norm and output', () => {
     const model = createModel(1337);
     const sequence = tokenize('user: hi\nbot: hi!\n').tokenIds;

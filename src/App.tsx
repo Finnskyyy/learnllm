@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import {
   countParameters,
   generate,
@@ -10,6 +10,7 @@ import {
 import { copy } from './copy.js';
 import { loadPretrainedModel } from './pretrained.js';
 import { SlowMotionTraining } from './SlowMotionTraining.js';
+import { ContinuousTraining, type ContinuousTrainingHandle } from './ContinuousTraining.js';
 import { decode, tokenize, type Tokenization } from './tokenizer.js';
 import { TRAINING_EXCHANGES } from './training.js';
 import { TraceInspector } from './inspector/TraceInspector.js';
@@ -93,14 +94,21 @@ export function App() {
   const [pendingReply, setPendingReply] = useState<PendingReply | null>(null);
   const [selectedTurnIndex, setSelectedTurnIndex] = useState(0);
   const [decodingDraft, setDecodingDraft] = useState<DecodingSettings>(DEFAULT_DECODING_SETTINGS);
+  const continuousTrainingRef = useRef<ContinuousTrainingHandle>(null);
 
   function replaceActiveModel(model: TransformerModel, description: string) {
+    continuousTrainingRef.current?.cancelTraining();
     setActiveModel(model);
     setActiveModelDescription(description);
     setTurns((current) => [...current, createInitialTurn(model, description)]);
     setSelectedTurnIndex(turns.length);
     setPendingReply(null);
     setDraft('');
+  }
+
+  function updateActiveModel(model: TransformerModel, description: string) {
+    setActiveModel(model);
+    setActiveModelDescription(description);
   }
 
   function sendMessage(event: FormEvent<HTMLFormElement>) {
@@ -439,6 +447,11 @@ export function App() {
           activeModel={activeModel}
           activeModelDescription={activeModelDescription}
           onModelChange={replaceActiveModel}
+        />
+        <ContinuousTraining
+          activeModel={activeModel}
+          onModelSnapshot={updateActiveModel}
+          ref={continuousTrainingRef}
         />
         <TokenizersComparison />
       </main>

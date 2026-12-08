@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { Matrix } from '../model.js';
 
 interface MatrixHeatmapProps {
@@ -34,6 +34,7 @@ function formatValue(value: number): string {
 }
 
 export function MatrixHeatmap({ matrix, ariaLabel, rowName, columnName, helpText }: MatrixHeatmapProps) {
+  const helpId = useId();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [selectedCell, setSelectedCell] = useState<SelectedCell>({ row: 0, column: 0 });
   const canvasHeight = Math.min(480, Math.max(120, matrix.rows * 8));
@@ -116,7 +117,7 @@ export function MatrixHeatmap({ matrix, ariaLabel, rowName, columnName, helpText
   return (
     <div className="matrix-inspection">
       <canvas
-        aria-describedby="matrix-heatmap-help"
+        aria-describedby={helpId}
         aria-label={ariaLabel}
         className="matrix-heatmap"
         onClick={(event) => selectCell(event.clientX, event.clientY)}
@@ -129,7 +130,7 @@ export function MatrixHeatmap({ matrix, ariaLabel, rowName, columnName, helpText
         <span data-testid="layer-heatmap-cell-label">{rowName} {selectedCell.row + 1} · {columnName} {selectedCell.column + 1}</span>
         <strong data-testid="layer-heatmap-cell-value" data-value={String(cellValue)}>{formatValue(cellValue)}</strong>
       </div>
-      <p className="matrix-heatmap-help" id="matrix-heatmap-help">{helpText}</p>
+      <p className="matrix-heatmap-help" id={helpId}>{helpText}</p>
     </div>
   );
 }

@@ -40,6 +40,7 @@ export const copy = Object.freeze({
     title: 'Watch one weight learn',
     description: 'Reset the chat to seeded random weights, then inspect one real SGD step.',
     modelStatus: (model: string) => `Active chat model: ${model}`,
+    trainingBasis: (model: string) => `Walkthrough computes from: ${model}`,
     reset: 'Reset to seed 1337',
     phases: Object.freeze([
       'Prediction',

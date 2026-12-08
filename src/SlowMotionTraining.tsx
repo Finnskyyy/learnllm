@@ -53,14 +53,18 @@ export function SlowMotionTraining({
   onModelChange,
 }: SlowMotionTrainingProps) {
   const [trainingModel, setTrainingModel] = useState(activeModel);
+  const [trainingModelDescription, setTrainingModelDescription] = useState(activeModelDescription);
   const [hasReset, setHasReset] = useState(false);
   const [phase, setPhase] = useState(0);
   const [updatedModel, setUpdatedModel] = useState<TransformerModel | null>(null);
   const [selectedWeightIndex, setSelectedWeightIndex] = useState<number | null>(null);
 
+  const walkthroughModel = hasReset ? trainingModel : activeModel;
+  const walkthroughDescription = hasReset ? trainingModelDescription : activeModelDescription;
+
   const lossAndGradients = useMemo(
-    () => trainingModel ? computeLossAndGradients(trainingModel, [EXAMPLE_SEQUENCE]) : null,
-    [trainingModel],
+    () => walkthroughModel ? computeLossAndGradients(walkthroughModel, [EXAMPLE_SEQUENCE]) : null,
+    [walkthroughModel],
   );
   const defaultWeightIndex = useMemo(
     () => lossAndGradients
@@ -73,16 +77,17 @@ export function SlowMotionTraining({
   const hiddenComponent = weightIndex % MODEL_DIMENSIONS.width;
   const selectedCharacter = VOCABULARY[outputRow]!;
   const selectedGradient = lossAndGradients?.gradients.output.weight.data[weightIndex] ?? 0;
-  const weightBefore = trainingModel?.parameters.output.weight.data[weightIndex] ?? 0;
+  const weightBefore = walkthroughModel?.parameters.output.weight.data[weightIndex] ?? 0;
   const weightAfter = weightBefore - LEARNING_RATE * selectedGradient;
   const updatedWeight = updatedModel?.parameters.output.weight.data[weightIndex] ?? weightAfter;
-  const prediction = trainingModel ? bestPrediction(trainingModel) : null;
+  const prediction = walkthroughModel ? bestPrediction(walkthroughModel) : null;
   const newPrediction = updatedModel ? bestPrediction(updatedModel) : null;
 
   function resetToSeed() {
     // A fresh object keeps the before and after model versions independent for replay.
     const resetModel = createModel(SEED);
     setTrainingModel(resetModel);
+    setTrainingModelDescription('seeded random · seed 1337');
     setHasReset(true);
     setUpdatedModel(null);
     setSelectedWeightIndex(null);
@@ -94,7 +99,7 @@ export function SlowMotionTraining({
     if (!hasReset) return;
     if ((nextPhase === 3 || nextPhase === 4) && !updatedModel && trainingModel && lossAndGradients) {
       const nextModel = applySgdUpdate(
-        trainingModel,
+        walkthroughModel,
         lossAndGradients.gradients,
         LEARNING_RATE,
       );
@@ -130,6 +135,9 @@ export function SlowMotionTraining({
 
       <p className="slow-motion-model-status" role="status">
         {copy.slowMotion.modelStatus(activeModelDescription)}
+      </p>
+      <p className="slow-motion-model-status">
+        {copy.slowMotion.trainingBasis(walkthroughDescription)}
       </p>
 
       <nav className="slow-motion-phases" aria-label="Training phases">
