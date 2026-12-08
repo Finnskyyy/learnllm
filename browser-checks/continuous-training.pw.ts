@@ -78,7 +78,10 @@ test('worker training stays inspectable, stoppable, and reversible', async ({ pa
     for (let column = 0; column < 16; column += 1) await attentionCanvas.press('ArrowRight');
     await expect(attention.getByTestId('layer-heatmap-cell-label'))
       .toHaveText('query token 17 · key token 17');
-    return attention.getByTestId('layer-heatmap-cell-value').getAttribute('data-value');
+    const value = await attention.getByTestId('layer-heatmap-cell-value').getAttribute('data-value');
+    expect(Number(value)).toBeGreaterThanOrEqual(0);
+    expect(Number(value)).toBeLessThanOrEqual(1);
+    return value;
   }
 
   await slider.press('Home');
