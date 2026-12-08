@@ -31,8 +31,8 @@ export const copy = Object.freeze({
         target: 'input-embedding',
         title: 'Input becomes embeddings',
         description: Object.freeze({
-          beginner: 'Follow a character to its token ID and learned embedding row.',
-          advanced: 'Inspect the token ID lookup and the learned vector added for each input character.',
+          beginner: 'Select a character in the context strip above. Its number, called a token ID, picks a learned list of numbers; its place picks another. The first two heatmap rows show these inputs, and the third adds them before layer 1.',
+          advanced: 'Select a context token and compare its learned 16-value token vector, 16-value position vector, and their element-wise sum, the input to layer 1.',
         }),
       }),
       Object.freeze({

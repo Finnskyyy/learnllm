@@ -86,3 +86,119 @@ test('stacks the station navigation and selected detail on a phone', async ({ pa
   expect(detailBox!.y).toBeGreaterThan(stationsBox!.y);
   expect(documentWidth).toBeLessThanOrEqual(390);
 });
+
+test('explains the entered text, token IDs, positions, and embedding sum at both levels', async ({ page }) => {
+  await page.goto('/');
+
+  const tour = page.getByRole('region', { name: 'First-visit tour' });
+  await tour.getByRole('button', { name: 'Dismiss tour' }).click();
+  await page.getByRole('textbox', { name: 'Your message' }).fill('HELLO ☺');
+  await page.getByRole('button', { name: 'Send message' }).click();
+
+  const inspector = page.getByRole('region', { name: 'Trace inspector' });
+  const detail = inspector.getByTestId('station-detail');
+  const explanation = detail.getByTestId('station-explanation');
+  const levels = page.getByRole('group', { name: 'Explanation level' });
+  const beginner = levels.getByRole('radio', { name: 'Beginner' });
+  const advanced = levels.getByRole('radio', { name: 'Advanced' });
+
+  await expect(inspector.getByTestId('inspector-normalized-text'))
+    .toHaveText('user: hello ☺\nbot: ');
+  await expect(inspector.getByTestId('inspector-discarded-characters')).toHaveText('☺');
+  await expect(explanation).toContainText('only lowercases it');
+  await expect(explanation).toContainText('34 known characters');
+
+  await advanced.check();
+  await expect(explanation).toContainText('maps retained characters through the 34-entry vocabulary');
+  await expect(inspector.getByTestId('inspector-original-text'))
+    .toHaveText('user: HELLO ☺\nbot: ');
+  await expect(inspector.getByTestId('inspector-normalized-text'))
+    .toHaveText('user: hello ☺\nbot: ');
+  await expect(inspector.getByTestId('inspector-discarded-characters')).toHaveText('☺');
+
+  await inspector.getByRole('button', { name: 'Tokens' }).click();
+  await expect(explanation).toContainText('preserving sequence order');
+  await expect(inspector.getByTestId('token-chip').nth(6)).toContainText('h');
+  await beginner.check();
+  await expect(explanation).toContainText('each supported character is one token');
+
+  await inspector.getByRole('button', { name: 'Token IDs' }).click();
+  await expect(explanation).toContainText('place in the full turn, counted from 1');
+  await expect(inspector.getByTestId('token-id-value').nth(6)).toHaveText('7');
+  await expect(inspector.getByTestId('token-id-value').nth(8))
+    .toHaveText(await inspector.getByTestId('token-id-value').nth(9).textContent() ?? '');
+  await advanced.check();
+  await expect(explanation).toContainText('Forward inference keeps at most the last 64 tokens');
+  await expect(inspector.getByTestId('token-id-value').nth(6)).toHaveText('7');
+
+  await inspector.getByRole('button', { name: 'Select token position 7, h' }).click();
+  await inspector.getByRole('button', { name: 'Embeddings' }).click();
+  await expect(explanation).toContainText('16-value token-embedding row');
+  await expect(detail.getByTestId('embedding-selected-token')).toContainText('token ID 7 · position 6');
+
+  const heatmap = inspector.getByLabel('Embedding heatmap');
+  const bounds = await heatmap.boundingBox();
+  expect(bounds).not.toBeNull();
+  await heatmap.click({ position: { x: bounds!.width * 1.5 / 16, y: bounds!.height / 6 } });
+  const equation = detail.getByTestId('embedding-column-equation');
+  await expect(equation).toBeVisible();
+  const equationBeforeSwitch = await equation.textContent();
+  await expect(equation).toContainText('Token vector');
+  await expect(equation).toContainText('Position vector');
+  await expect(equation).toContainText('Added vectors');
+  const equationValues = equationBeforeSwitch?.match(/Token vector (-?\d+\.\d{10}) \+ Position vector (-?\d+\.\d{10}) = Added vectors (-?\d+\.\d{10})/);
+  expect(equationValues).not.toBeNull();
+  expect(Number(equationValues![1]) + Number(equationValues![2])).toBeCloseTo(Number(equationValues![3]), 9);
+  await expect(detail.getByTestId('embedding-cell-value')).toHaveText(equationValues![1]!);
+  await beginner.check();
+  await expect(explanation).toContainText('An embedding, or vector, is a learned ordered list of 16 numbers');
+  await expect.poll(() => equation.textContent()).toBe(equationBeforeSwitch);
+  await expect(inspector.getByRole('button', { name: 'Select token position 7, h' }))
+    .toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the input tour stop sends the visitor into the embedding explanation', async ({ page }) => {
+  await page.goto('/');
+
+  const tour = page.getByRole('region', { name: 'First-visit tour' });
+  await tour.getByRole('button', { name: 'Next' }).click();
+  await expect(tour.getByRole('heading', { level: 2 })).toHaveText('Input becomes embeddings');
+  await expect(tour).toContainText('Select a character in the context strip');
+  await expect(tour).toContainText('first two heatmap rows');
+
+  const inspector = page.getByRole('region', { name: 'Trace inspector' });
+  await expect(inspector.getByRole('button', { name: 'Embeddings' })).toHaveAttribute('aria-pressed', 'true');
+  const explanation = inspector.getByTestId('station-detail').getByTestId('station-explanation');
+  await expect(explanation)
+    .toContainText('An embedding, or vector, is a learned ordered list of 16 numbers');
+
+  await page.getByRole('group', { name: 'Explanation level' }).getByRole('radio', { name: 'Advanced' }).check();
+  await expect(tour).toContainText('element-wise sum');
+  await expect(explanation).toContainText('16-value token-embedding row');
+});
+
+test('distinguishes the full formatted turn from the model context window', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('region', { name: 'First-visit tour' })
+    .getByRole('button', { name: 'Dismiss tour' }).click();
+  await page.getByRole('textbox', { name: 'Your message' }).fill('A'.repeat(80));
+  await page.getByRole('button', { name: 'Send message' }).click();
+
+  const inspector = page.getByRole('region', { name: 'Trace inspector' });
+  const detail = inspector.getByTestId('station-detail');
+  const explanation = detail.getByTestId('station-explanation');
+  await expect(inspector.getByTestId('inspector-original-text'))
+    .toHaveText(`user: ${'A'.repeat(80)}\nbot: `);
+  await expect(explanation).toContainText('including the user: and bot: labels');
+  await expect(explanation).toContainText('only the latest 64');
+
+  await inspector.getByRole('button', { name: 'Token IDs' }).click();
+  await expect(inspector.getByTestId('token-id-value')).toHaveCount(92);
+  await expect(inspector.getByTestId('context-sequence').getByRole('button')).toHaveCount(64);
+  await expect(explanation).toContainText('place in the full turn, counted from 1');
+
+  await page.getByRole('group', { name: 'Explanation level' }).getByRole('radio', { name: 'Advanced' }).check();
+  await expect(explanation).toContainText('position embeddings from 0 at the start of that effective context');
+  await expect(inspector.getByTestId('token-id-value')).toHaveCount(92);
+  await expect(inspector.getByTestId('context-sequence').getByRole('button')).toHaveCount(64);
+});
