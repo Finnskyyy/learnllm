@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('slow motion training explains one real SGD update and replaces the chat model', async ({ page }) => {
+test('slow motion training explains one real SGD update and preserves earlier chat turns', async ({ page }) => {
   await page.goto('/');
 
   const training = page.getByRole('region', { name: 'Watch one weight learn' });
@@ -16,8 +16,12 @@ test('slow motion training explains one real SGD update and replaces the chat mo
   await training.getByRole('button', { name: 'Reset to seed 1337' }).click();
   await expect(training).toContainText('Active chat model: seeded random · seed 1337');
   await expect(training.getByRole('button', { name: 'Loss', exact: true })).toBeEnabled();
-  const seededReply = await initialReply.textContent();
+  const activeReply = page.getByTestId('chat-turn').last()
+    .getByRole('article', { name: 'bot message' }).getByRole('paragraph').first();
+  const seededReply = await activeReply.textContent();
   expect(seededReply).not.toBe('hi!');
+  await expect(page.getByTestId('chat-turn').first()
+    .getByRole('article', { name: 'bot message' }).getByRole('paragraph').first()).toHaveText('hi!');
 
   await training.getByRole('button', { name: 'Loss', exact: true }).click();
   await expect(training.getByLabel('Example loss')).toContainText('Cross-entropy');
@@ -48,11 +52,12 @@ test('slow motion training explains one real SGD update and replaces the chat mo
   await expect(updatedPrediction).not.toHaveText('—');
   await expect(training).toContainText('New prediction');
   const chatPrediction = await page.getByRole('region', { name: 'Next character prediction' })
-    .first().getByText(/Top choice:/).textContent();
+    .last().getByText(/Top choice:/).textContent();
   expect(chatPrediction?.replace('Top choice: ', '')).toBe(await updatedPrediction.textContent());
 
   await training.getByRole('button', { name: 'Reset to seed 1337' }).click();
-  await expect(initialReply).toHaveText(seededReply ?? '');
+  await expect(page.getByTestId('chat-turn').last()
+    .getByRole('article', { name: 'bot message' }).getByRole('paragraph').first()).toHaveText(seededReply ?? '');
   await expect(training).toContainText('Active chat model: seeded random · seed 1337');
 
   await training.getByRole('button', { name: 'SGD update', exact: true }).click();

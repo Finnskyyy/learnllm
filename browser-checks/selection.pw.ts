@@ -30,7 +30,7 @@ test('exposes the recorded softmax arithmetic and reproduces seeded sampling', a
   const inspector = page.getByRole('region', { name: 'Trace inspector' });
   await inspector.getByRole('button', { name: 'Probabilities' }).click();
   const detail = inspector.getByTestId('station-detail');
-  await expect(detail.getByTestId('softmax-row')).toHaveCount(34);
+  await expect(detail.getByTestId('trace-distribution-value')).toHaveCount(34);
 
   const scaledLogit = Number(await detail.getByLabel('Scaled logit for token ID 7').textContent());
   const shiftedExponential = Number(await detail.getByLabel('Shifted exponential for token ID 7').textContent());

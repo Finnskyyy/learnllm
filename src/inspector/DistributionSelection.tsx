@@ -53,7 +53,7 @@ function SoftmaxValues({ logits, trace }: { logits: Float64Array; trace: Softmax
           </thead>
           <tbody>
             {Array.from(logits, (logit, tokenId) => (
-              <tr data-testid="softmax-row" data-token-id={tokenId} key={tokenId}>
+              <tr data-testid="trace-distribution-value" data-token-id={tokenId} key={tokenId}>
                 <th scope="row">
                   <span>{decode([tokenId]) === ' ' ? 'space' : decode([tokenId]) === '\n' ? 'newline' : decode([tokenId])}</span>
                   <small>#{tokenId}</small>

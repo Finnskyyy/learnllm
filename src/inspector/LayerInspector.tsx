@@ -1,0 +1,236 @@
+import { useEffect, useState } from 'react';
+import { MODEL_DIMENSIONS, type Matrix, type Tensor3D, type TransformerLayerTrace } from '../model.js';
+import { layerInspectorCopy } from './copy.js';
+import { MatrixHeatmap } from './MatrixHeatmap.js';
+
+interface LayerInspectorProps {
+  layer: TransformerLayerTrace;
+  selectedPosition: number;
+}
+
+type LayerStageId = typeof layerInspectorCopy.stages[number]['id'];
+
+function scoresForHead(scores: Tensor3D, head: number): Matrix {
+  const length = scores.queries * scores.keys;
+  const offset = head * length;
+  return {
+    rows: scores.queries,
+    columns: scores.keys,
+    data: scores.data.subarray(offset, offset + length),
+  };
+}
+
+function productsForQuery(
+  products: TransformerLayerTrace['attentionProducts'],
+  head: number,
+  query: number,
+): Matrix {
+  const offset = ((head * products.queries + query) * products.keys) * products.components;
+  return {
+    rows: products.keys,
+    columns: products.components,
+    data: products.data.subarray(offset, offset + products.keys * products.components),
+  };
+}
+
+function formatNumber(value: number): string {
+  if (value === Number.NEGATIVE_INFINITY) return '−∞';
+  if (value === Number.POSITIVE_INFINITY) return '∞';
+  if (Number.isNaN(value)) return 'NaN';
+  return value.toFixed(8);
+}
+
+export function LayerInspector({ layer, selectedPosition }: LayerInspectorProps) {
+  const [selectedStageId, setSelectedStageId] = useState<LayerStageId>('normalized-attention');
+  const [head, setHead] = useState(0);
+  const [queryPosition, setQueryPosition] = useState(selectedPosition);
+  const [keyPosition, setKeyPosition] = useState(0);
+  const contextLength = layer.normalizedAttention.rows;
+  const axes = layerInspectorCopy.matrixAxes;
+  const query = Math.max(0, Math.min(contextLength - 1, queryPosition));
+  const key = Math.max(0, Math.min(contextLength - 1, keyPosition));
+  const stage = layerInspectorCopy.stages.find(({ id }) => id === selectedStageId)
+    ?? layerInspectorCopy.stages[0]!;
+
+  useEffect(() => {
+    setQueryPosition(Math.max(0, Math.min(contextLength - 1, selectedPosition)));
+    setKeyPosition((current) => Math.max(0, Math.min(contextLength - 1, current)));
+  }, [contextLength, selectedPosition]);
+
+  function stageMatrix(): { matrix: Matrix; rowName: string; columnName: string } {
+    switch (selectedStageId) {
+      case 'normalized-attention':
+        return { matrix: layer.normalizedAttention, rowName: axes.contextPosition, columnName: axes.dimension };
+      case 'query':
+        return { matrix: layer.query, rowName: axes.contextPosition, columnName: axes.queryDimension };
+      case 'key':
+        return { matrix: layer.key, rowName: axes.contextPosition, columnName: axes.keyDimension };
+      case 'value':
+        return { matrix: layer.value, rowName: axes.contextPosition, columnName: axes.valueDimension };
+      case 'query-key-products':
+        return {
+          matrix: productsForQuery(layer.attentionProducts, head, query),
+          rowName: axes.keyPosition,
+          columnName: axes.headComponent,
+        };
+      case 'raw-scores':
+        return { matrix: scoresForHead(layer.attentionRawScores, head), rowName: axes.queryPosition, columnName: axes.keyPosition };
+      case 'scaled-scores':
+        return { matrix: scoresForHead(layer.attentionScaledScores, head), rowName: axes.queryPosition, columnName: axes.keyPosition };
+      case 'masked-scores':
+        return { matrix: scoresForHead(layer.attentionScores, head), rowName: axes.queryPosition, columnName: axes.keyPosition };
+      case 'attention-weights':
+        return { matrix: scoresForHead(layer.attentionWeights, head), rowName: axes.queryPosition, columnName: axes.keyPosition };
+      case 'attended-heads':
+        return { matrix: layer.attendedHeads, rowName: axes.contextPosition, columnName: axes.headOutputDimension };
+      case 'attention-projection':
+        return { matrix: layer.attentionProjection, rowName: axes.contextPosition, columnName: axes.dimension };
+      case 'attention-residual':
+        return { matrix: layer.afterAttentionResidual, rowName: axes.contextPosition, columnName: axes.dimension };
+      case 'normalized-mlp':
+        return { matrix: layer.normalizedMlp, rowName: axes.contextPosition, columnName: axes.dimension };
+      case 'mlp-pre-activation':
+        return { matrix: layer.mlpPreActivation, rowName: axes.contextPosition, columnName: axes.feedForwardUnit };
+      case 'mlp-activation':
+        return { matrix: layer.mlpActivation, rowName: axes.contextPosition, columnName: axes.feedForwardUnit };
+      case 'mlp-projection':
+        return { matrix: layer.mlpProjection, rowName: axes.contextPosition, columnName: axes.dimension };
+      case 'layer-output':
+        return { matrix: layer.output, rowName: axes.contextPosition, columnName: axes.dimension };
+    }
+  }
+
+  const selectedMatrix = stageMatrix();
+  const width = MODEL_DIMENSIONS.width;
+  const headWidth = MODEL_DIMENSIONS.headWidth;
+  const headOffset = head * headWidth;
+  const queryOffset = query * width + headOffset;
+  const keyOffset = key * width + headOffset;
+  const scoreIndex = (head * contextLength + query) * contextLength + key;
+  const queryValues = Array.from({ length: headWidth }, (_, component) =>
+    layer.query.data[queryOffset + component] ?? 0);
+  const keyValues = Array.from({ length: headWidth }, (_, component) =>
+    layer.key.data[keyOffset + component] ?? 0);
+  const products = Array.from({ length: headWidth }, (_, component) => {
+    const index = scoreIndex * headWidth + component;
+    return layer.attentionProducts.data[index] ?? 0;
+  });
+  const rawScore = layer.attentionRawScores.data[scoreIndex] ?? 0;
+  const scaledScore = layer.attentionScaledScores.data[scoreIndex] ?? 0;
+  const maskedScore = layer.attentionScores.data[scoreIndex] ?? 0;
+  const attentionWeight = layer.attentionWeights.data[scoreIndex] ?? 0;
+  const allowed = key <= query;
+
+  return (
+    <section aria-label={layerInspectorCopy.region} className="layer-inspector">
+      <label className="layer-control">
+        {layerInspectorCopy.computationStep}
+        <select
+          aria-label={layerInspectorCopy.computationStep}
+          onChange={(event) => setSelectedStageId(event.target.value as LayerStageId)}
+          value={selectedStageId}
+        >
+          {layerInspectorCopy.stages.map((option) => (
+            <option key={option.id} value={option.id}>{option.label}</option>
+          ))}
+        </select>
+      </label>
+
+      <div className="layer-stage-summary">
+        <h4 data-testid="layer-stage-title">{stage.label}</h4>
+        <p data-testid="layer-stage-explanation">{stage.explanation}</p>
+      </div>
+
+      <MatrixHeatmap
+        ariaLabel={layerInspectorCopy.valueHeatmap}
+        columnName={selectedMatrix.columnName}
+        helpText={layerInspectorCopy.heatmapHelp}
+        key={`${selectedStageId}-${head}-${query}`}
+        matrix={selectedMatrix.matrix}
+        rowName={selectedMatrix.rowName}
+      />
+
+      <section aria-label={layerInspectorCopy.arithmeticTitle} className="attention-arithmetic">
+        <div className="attention-arithmetic-heading">
+          <div>
+            <h4>{layerInspectorCopy.arithmeticTitle}</h4>
+            <p>{layerInspectorCopy.arithmeticHelp}</p>
+          </div>
+          <div className="attention-arithmetic-controls">
+            <label className="layer-control">
+              {layerInspectorCopy.attentionHead}
+              <select aria-label={layerInspectorCopy.attentionHead} onChange={(event) => setHead(Number(event.target.value))} value={head}>
+                {Array.from({ length: MODEL_DIMENSIONS.headCount }, (_, index) => (
+                  <option key={index} value={index}>{layerInspectorCopy.head(index + 1)}</option>
+                ))}
+              </select>
+            </label>
+            <label className="layer-control">
+              {layerInspectorCopy.queryPosition}
+              <select aria-label={layerInspectorCopy.queryPosition} onChange={(event) => setQueryPosition(Number(event.target.value))} value={query}>
+                {Array.from({ length: contextLength }, (_, index) => (
+                  <option key={index} value={index}>{index + 1}</option>
+                ))}
+              </select>
+            </label>
+            <label className="layer-control">
+              {layerInspectorCopy.keyPosition}
+              <select aria-label={layerInspectorCopy.keyPosition} onChange={(event) => setKeyPosition(Number(event.target.value))} value={key}>
+                {Array.from({ length: contextLength }, (_, index) => (
+                  <option key={index} value={index}>{index + 1}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <ol aria-label={layerInspectorCopy.componentList} className="attention-component-list">
+          {products.map((product, component) => (
+            <li key={component}>
+              <span>{layerInspectorCopy.component(component + 1)}</span>
+              <code aria-label={layerInspectorCopy.queryComponent(component + 1)} data-testid="attention-query-component">
+                {formatNumber(queryValues[component] ?? 0)}
+              </code>
+              <span>×</span>
+              <code aria-label={layerInspectorCopy.keyComponent(component + 1)} data-testid="attention-key-component">
+                {formatNumber(keyValues[component] ?? 0)}
+              </code>
+              <span>=</span>
+              <code aria-label={layerInspectorCopy.productComponent(component + 1)} data-testid="attention-product-component">
+                {formatNumber(product)}
+              </code>
+            </li>
+          ))}
+        </ol>
+
+        <div className="attention-score-steps">
+          <div>
+            <h5>{layerInspectorCopy.rawSum}</h5>
+            <p>{layerInspectorCopy.rawSumExplanation}</p>
+            <strong data-testid="attention-raw-score">{formatNumber(rawScore)}</strong>
+          </div>
+          <div>
+            <h5>{layerInspectorCopy.scale}</h5>
+            <p>{layerInspectorCopy.scaleExplanation(headWidth, Math.sqrt(headWidth))}</p>
+            <strong>
+              <span data-testid="attention-scale-factor">{layerInspectorCopy.scaleExpression(headWidth, formatNumber(1 / Math.sqrt(headWidth)))}</span>
+              {' · '}
+              <span data-testid="attention-scaled-score">{formatNumber(scaledScore)}</span>
+            </strong>
+          </div>
+          <div>
+            <h5>{layerInspectorCopy.causalMask}</h5>
+            <p>{layerInspectorCopy.causalMaskExplanation}</p>
+            <strong data-testid="attention-mask-status">{allowed ? layerInspectorCopy.allowedPosition : layerInspectorCopy.maskedPosition}</strong>
+            <strong data-testid="attention-final-score">{formatNumber(maskedScore)}</strong>
+          </div>
+          <div>
+            <h5>{layerInspectorCopy.attentionWeight}</h5>
+            <p>{layerInspectorCopy.attentionWeightExplanation}</p>
+            <strong data-testid="attention-probability">{formatNumber(attentionWeight)}</strong>
+          </div>
+        </div>
+      </section>
+    </section>
+  );
+}

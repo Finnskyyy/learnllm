@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { countParameters, forward, MODEL_DIMENSIONS, softmaxTrace, type CharacterPrediction, type DecodingSettings, type GenerationStep, type TransformerModel } from '../model.js';
 import { decode, tokenize } from '../tokenizer.js';
 import { EmbeddingHeatmap } from './EmbeddingHeatmap.js';
+import { LayerInspector } from './LayerInspector.js';
 import { inspectorCopy } from './copy.js';
 import { SequenceStrip } from './SequenceStrip.js';
 import { DistributionSelection } from './DistributionSelection.js';
@@ -60,22 +61,6 @@ function TokenIds({ tokenIds }: { tokenIds: readonly number[] }) {
   );
 }
 
-function VectorValues({ title, values }: { title: string; values: ArrayLike<number> }) {
-  return (
-    <div className="trace-values-section">
-      <h4>{title}</h4>
-      <ol aria-label={title} className="trace-value-list">
-        {Array.from(values, (value, dimension) => (
-          <li data-testid="trace-vector-value" key={dimension}>
-            <span>Dimension {dimension + 1}</span>
-            <code>{formatNumber(value)}</code>
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-}
-
 function DistributionValues({
   title,
   values,
@@ -121,9 +106,8 @@ export function TraceInspector({
   const position = Math.min(selectedPosition, Math.max(0, context.length - 1));
   const tokenId = context[position] ?? 0;
   const character = decode([tokenId]);
-  const tokenOffset = position * trace.tokenEmbeddings.columns;
-  const layerOne = trace.layers[0]?.output;
-  const layerTwo = trace.layers[1]?.output;
+  const layerOne = trace.layers[0];
+  const layerTwo = trace.layers[1];
   const finalLogitOffset = (trace.logits.rows - 1) * trace.logits.columns;
   const nextLogits = trace.logits.data.subarray(finalLogitOffset, finalLogitOffset + trace.logits.columns);
   const nextProbabilities = softmaxTrace(nextLogits, settings.temperature).probabilities;
@@ -197,11 +181,11 @@ export function TraceInspector({
     }
 
     if (selectedStation === 'Layer 1' && layerOne) {
-      return <VectorValues title={inspectorCopy.layerOutput(1)} values={layerOne.data.subarray(tokenOffset, tokenOffset + layerOne.columns)} />;
+      return <LayerInspector key={selectedStation} layer={layerOne} selectedPosition={position} />;
     }
 
     if (selectedStation === 'Layer 2' && layerTwo) {
-      return <VectorValues title={inspectorCopy.layerOutput(2)} values={layerTwo.data.subarray(tokenOffset, tokenOffset + layerTwo.columns)} />;
+      return <LayerInspector key={selectedStation} layer={layerTwo} selectedPosition={position} />;
     }
 
     if (selectedStation === 'Logits') {
