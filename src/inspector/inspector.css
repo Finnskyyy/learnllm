@@ -217,11 +217,12 @@
 .layer-inspector { display: grid; gap: 14px; }
 .layer-control { min-width: 120px; display: grid; gap: 5px; color: #66756c; font-size: 10px; font-weight: 650; }
 .layer-control select { min-height: 35px; padding: 0 10px; border: 1px solid #dfe5dc; border-radius: 8px; background: #fffefa; color: #354b3f; font: inherit; }
-.layer-stage-summary { padding: 12px 14px; border: 1px solid #e4e9e0; border-radius: 9px; background: #fbfcf8; }
+.layer-stage-summary { padding: 12px 14px; display: grid; gap: 8px; border: 1px solid #e4e9e0; border-radius: 9px; background: #fbfcf8; }
 .layer-stage-summary h4,
 .attention-arithmetic-heading h4 { margin: 0 0 5px; color: #38594a; font-size: 12px; }
 .layer-stage-summary p,
 .attention-arithmetic-heading p { margin: 0; color: #6c7a71; font-size: 10px; line-height: 1.55; }
+.layer-stage-cell-context { color: #375d4a !important; font-family: SFMono-Regular, Menlo, monospace; }
 .matrix-inspection { max-width: 860px; }
 .matrix-heatmap { width: 100%; height: auto; display: block; border: 1px solid #dfe3dd; border-radius: 8px; background: #f6f4eb; cursor: crosshair; }
 .matrix-heatmap:focus-visible { outline: 3px solid #6ab8a3; outline-offset: 3px; }

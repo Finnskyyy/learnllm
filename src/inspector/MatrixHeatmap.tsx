@@ -8,6 +8,7 @@ interface MatrixHeatmapProps {
   rowName: string;
   columnName: string;
   helpText: string;
+  onSelectionChange?: (cell: SelectedCell) => void;
 }
 
 interface SelectedCell {
@@ -27,7 +28,14 @@ function colorForValue(value: number, maximum: number): string {
   return `rgb(${channels[0]}, ${channels[1]}, ${channels[2]})`;
 }
 
-export function MatrixHeatmap({ matrix, ariaLabel, rowName, columnName, helpText }: MatrixHeatmapProps) {
+export function MatrixHeatmap({
+  matrix,
+  ariaLabel,
+  rowName,
+  columnName,
+  helpText,
+  onSelectionChange,
+}: MatrixHeatmapProps) {
   const helpId = useId();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [selectedCell, setSelectedCell] = useState<SelectedCell>({ row: 0, column: 0 });
@@ -80,6 +88,10 @@ export function MatrixHeatmap({ matrix, ariaLabel, rowName, columnName, helpText
       column: Math.max(0, Math.min(matrix.columns - 1, current.column)),
     }));
   }, [matrix.rows, matrix.columns]);
+
+  useEffect(() => {
+    onSelectionChange?.(selectedCell);
+  }, [onSelectionChange, selectedCell]);
 
   function selectCell(clientX: number, clientY: number) {
     const canvas = canvasRef.current;
