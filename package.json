@@ -8,6 +8,7 @@
     "node": "22.22.0"
   },
   "scripts": {
+    "pretrain": "node scripts/pretrain.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
