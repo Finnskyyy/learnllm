@@ -27,6 +27,7 @@
 .tokenizer-column-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .tokenizer-column-heading h3 { font-size: 13px; }
 .tokenizer-column-heading > span { flex-shrink: 0; color: #849089; font-family: SFMono-Regular, Menlo, monospace; font-size: 9px; }
+.tokenizer-explanation { margin: 8px 0 0; color: #697672; font-size: 10px; line-height: 1.55; }
 .tokenizer-token-list { margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 5px; list-style: none; }
 .tokenizer-token { min-height: 27px; padding: 3px 6px 3px 4px; display: inline-flex; align-items: center; gap: 5px; border: 1px solid #e8ece6; border-radius: 7px; background: #f9fbf7; }
 .tokenizer-token-index { color: #a0a9a2; font-family: SFMono-Regular, Menlo, monospace; font-size: 8px; }
@@ -42,6 +43,12 @@
 .bpe-merge-rank { color: #849089; text-align: right; }
 .bpe-merge-row .bpe-merged-token { color: #246d5b; font-weight: 700; }
 .bpe-merge-frequency { margin-left: auto; color: #a0a8a2; font-size: 8px; }
+.bpe-applied { margin-top: 16px; padding-top: 14px; border-top: 1px solid #ecece7; }
+.bpe-applied h4 { margin: 0; color: #55655d; font-size: 12px; }
+.bpe-applied > p { margin: 6px 0 0; color: #78817b; font-size: 10px; line-height: 1.5; }
+.bpe-applied-input > span { color: #697672; font-weight: 600; }
+.bpe-applied-input code { color: #355f52; font-family: SFMono-Regular, Menlo, monospace; white-space: pre; }
+.bpe-applied .bpe-applied-list { margin-top: 10px; }
 
 @media (max-width: 720px) {
   .tokenizer-columns { grid-template-columns: minmax(0, 1fr); }

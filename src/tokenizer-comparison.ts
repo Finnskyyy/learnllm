@@ -6,16 +6,28 @@ export interface BpeMerge {
   frequency: number;
 }
 
+export interface AppliedBpeMerge {
+  merge: BpeMerge;
+  occurrences: number;
+}
+
+export interface BpeTokenization {
+  tokens: string[];
+  appliedMerges: AppliedBpeMerge[];
+}
+
 function pretokenize(text: string): string[] {
   return text.match(/\s*\S+|\s+/gu) ?? [];
 }
 
-function applyMerge(tokens: readonly string[], left: string, right: string): string[] {
+function applyMerge(tokens: readonly string[], left: string, right: string) {
   const result: string[] = [];
+  let occurrences = 0;
 
   for (let index = 0; index < tokens.length;) {
     if (tokens[index] === left && tokens[index + 1] === right) {
       result.push(`${left}${right}`);
+      occurrences += 1;
       index += 2;
     } else {
       result.push(tokens[index]!);
@@ -23,7 +35,7 @@ function applyMerge(tokens: readonly string[], left: string, right: string): str
     }
   }
 
-  return result;
+  return { tokens: result, occurrences };
 }
 
 export function learnBpeMerges(corpus: readonly string[]): BpeMerge[] {
@@ -74,7 +86,7 @@ export function learnBpeMerges(corpus: readonly string[]): BpeMerge[] {
 
     for (let sequenceIndex = 0; sequenceIndex < sequences.length; sequenceIndex += 1) {
       sequences[sequenceIndex] = sequences[sequenceIndex]!.map((tokens) =>
-        applyMerge(tokens, bestPair.left, bestPair.right));
+        applyMerge(tokens, bestPair.left, bestPair.right).tokens);
     }
   }
 
@@ -82,11 +94,25 @@ export function learnBpeMerges(corpus: readonly string[]): BpeMerge[] {
 }
 
 export function tokenizeBpe(text: string, merges: readonly BpeMerge[]): string[] {
-  return pretokenize(text).flatMap((pretoken) => {
-    let tokens = Array.from(pretoken);
-    for (const merge of merges) {
-      tokens = applyMerge(tokens, merge.left, merge.right);
+  return tokenizeBpeWithMergeTrace(text, merges).tokens;
+}
+
+export function tokenizeBpeWithMergeTrace(
+  text: string,
+  merges: readonly BpeMerge[],
+): BpeTokenization {
+  const sequences = pretokenize(text).map((pretoken) => Array.from(pretoken));
+  const appliedMerges: AppliedBpeMerge[] = [];
+
+  for (const merge of merges) {
+    let occurrences = 0;
+    for (let index = 0; index < sequences.length; index += 1) {
+      const applied = applyMerge(sequences[index]!, merge.left, merge.right);
+      sequences[index] = applied.tokens;
+      occurrences += applied.occurrences;
     }
-    return tokens;
-  });
+    if (occurrences > 0) appliedMerges.push({ merge, occurrences });
+  }
+
+  return { tokens: sequences.flat(), appliedMerges };
 }

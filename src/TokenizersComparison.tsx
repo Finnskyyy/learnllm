@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { TRAINING_EXCHANGES } from './training.js';
 import { tokenizerComparisonCopy as copy } from './tokenizer-comparison-copy.js';
-import { learnBpeMerges, tokenizeBpe, type BpeMerge } from './tokenizer-comparison.js';
+import { learnBpeMerges, tokenizeBpeWithMergeTrace, type BpeMerge } from './tokenizer-comparison.js';
+import { useLearningLevel } from './learning-level.js';
 import './tokenizers-comparison.css';
 
 const trainingCorpus = TRAINING_EXCHANGES.map(({ user, bot }) =>
@@ -22,9 +23,10 @@ function showToken(token: string): string {
 interface TokenColumnProps {
   title: string;
   tokens: string[];
+  explanation: string;
 }
 
-function TokenColumn({ title, tokens }: TokenColumnProps) {
+function TokenColumn({ title, tokens, explanation }: TokenColumnProps) {
   const headingId = `tokenizer-${title.toLowerCase().replaceAll(' ', '-')}`;
 
   return (
@@ -33,6 +35,7 @@ function TokenColumn({ title, tokens }: TokenColumnProps) {
         <h3 id={headingId}>{title}</h3>
         <span data-testid="token-count">{copy.tokenCount(tokens.length)}</span>
       </div>
+      <p className="tokenizer-explanation">{explanation}</p>
       {tokens.length === 0 ? (
         <p className="tokenizer-empty">{copy.emptyInput}</p>
       ) : (
@@ -68,6 +71,8 @@ function MergeRow({ merge }: { merge: BpeMerge }) {
 
 export function TokenizersComparison() {
   const [text, setText] = useState<string>(copy.initialText);
+  const { level } = useLearningLevel();
+  const bpeTokenization = tokenizeBpeWithMergeTrace(text, learnedMerges);
 
   return (
     <section
@@ -95,9 +100,21 @@ export function TokenizersComparison() {
       />
 
       <div className="tokenizer-columns">
-        <TokenColumn title={copy.characterTokens} tokens={Array.from(text)} />
-        <TokenColumn title={copy.wordTokens} tokens={tokenizeWords(text)} />
-        <TokenColumn title={copy.bpeTokens} tokens={tokenizeBpe(text, learnedMerges)} />
+        <TokenColumn
+          title={copy.characterTokens}
+          tokens={Array.from(text)}
+          explanation={copy.explanations.character[level]}
+        />
+        <TokenColumn
+          title={copy.wordTokens}
+          tokens={tokenizeWords(text)}
+          explanation={copy.explanations.word[level]}
+        />
+        <TokenColumn
+          title={copy.bpeTokens}
+          tokens={bpeTokenization.tokens}
+          explanation={copy.explanations.bpe[level]}
+        />
       </div>
 
       <section className="bpe-merges" aria-labelledby="bpe-merges-title">
@@ -108,9 +125,46 @@ export function TokenizersComparison() {
           </div>
           <span>{copy.mergeCount(learnedMerges.length)}</span>
         </div>
+        <p className="tokenizer-explanation">{copy.explanations.merges[level]}</p>
         <ol className="bpe-merge-list" aria-label={copy.orderedMerges}>
           {learnedMerges.map((merge) => <MergeRow key={merge.rank} merge={merge} />)}
         </ol>
+
+        <section className="bpe-applied" aria-labelledby="bpe-applied-title">
+          <h4 id="bpe-applied-title">{copy.appliedMergesTitle}</h4>
+          <p className="bpe-applied-input">
+            <span>{copy.appliedInputLabel}</span>{' '}
+            {text.length === 0 ? copy.noTextEntered : <code>{showToken(text)}</code>}
+          </p>
+          <p>{text.length === 0 ? copy.emptyAppliedMergesDescription : copy.appliedMergesDescription}</p>
+          {bpeTokenization.appliedMerges.length === 0 ? (
+            <p className="tokenizer-empty">{copy.noAppliedMerges}</p>
+          ) : (
+            <ol className="bpe-merge-list bpe-applied-list" aria-label={copy.appliedMergesTitle}>
+              {bpeTokenization.appliedMerges.map(({ merge, occurrences }) => (
+                <li
+                  className="bpe-merge-row"
+                  aria-label={copy.appliedMergeRowLabel(
+                    merge.rank,
+                    showToken(merge.left),
+                    showToken(merge.right),
+                    showToken(merge.token),
+                    occurrences,
+                  )}
+                  key={merge.rank}
+                >
+                  <span className="bpe-merge-rank">{merge.rank}</span>
+                  <code>{showToken(merge.left)}</code>
+                  <span aria-hidden="true">+</span>
+                  <code>{showToken(merge.right)}</code>
+                  <span aria-hidden="true">{copy.mergeArrow}</span>
+                  <code className="bpe-merged-token">{showToken(merge.token)}</code>
+                  <span className="bpe-merge-frequency">{copy.appliedMergeCount(occurrences)}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
       </section>
     </section>
   );

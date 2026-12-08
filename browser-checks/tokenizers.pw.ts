@@ -19,7 +19,7 @@ test('compares character, word, and corpus-learned BPE tokens for one text', asy
   const bpeCount = Number(bpeCountText?.match(/\d+/)?.[0]);
   expect(bpeCount).toBeGreaterThan(4);
   expect(bpeCount).toBeLessThan(18);
-  await expect(comparison.getByRole('listitem', { name: /␠ \+ i → ␠i/ })).toBeVisible();
+  await expect(comparison.getByRole('listitem', { name: /␠ \+ i → ␠i, frequency \d+/ })).toBeVisible();
 
   await input.fill('thanks');
   await expect(characters).toContainText('6 tokens');
@@ -33,4 +33,80 @@ test('compares character, word, and corpus-learned BPE tokens for one text', asy
   expect(columnBoxes[1]!.y).toBeGreaterThan(columnBoxes[0]!.y);
   expect(columnBoxes[2]!.y).toBeGreaterThan(columnBoxes[1]!.y);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('explains each tokenizer and preserves the edited input and results when switching levels', async ({ page }) => {
+  await page.goto('/');
+  const tour = page.getByRole('region', { name: 'First-visit tour' });
+  await tour.getByRole('button', { name: 'Dismiss tour' }).click();
+
+  const comparison = page.getByRole('region', { name: 'Compare tokenizers' });
+  const input = comparison.getByRole('textbox', { name: 'Text to tokenize' });
+  const characters = comparison.getByRole('region', { name: 'Character tokens' });
+  const words = comparison.getByRole('region', { name: 'Word tokens' });
+  const bpe = comparison.getByRole('region', { name: 'BPE tokens' });
+  const appliedMerges = comparison.getByRole('region', { name: 'Merges applied to this text' });
+
+  await expect(page.getByRole('radio', { name: 'Beginner' })).toBeChecked();
+  await input.fill('user:');
+
+  const visibleResults = async () => Promise.all(
+    [characters, words, bpe, appliedMerges].map((column) => column.getByRole('list').allTextContents()),
+  );
+  const resultsBeforeSwitch = await visibleResults();
+  const firstAppliedMerge = appliedMerges.getByRole('listitem').first();
+  await expect(firstAppliedMerge).toHaveAttribute(
+    'aria-label',
+    /^Rank \d+: .+ → .+, \d+ occurrences? in entered text$/,
+  );
+  expect(await appliedMerges.getByRole('listitem').allTextContents()).toEqual([
+    '1u+s→us1 occurrence in entered text',
+    '2us+e→use1 occurrence in entered text',
+    '3use+r→user1 occurrence in entered text',
+    '4user+:→user:1 occurrence in entered text',
+  ]);
+  await expect(bpe.getByRole('list')).toContainText('user:');
+  await expect(appliedMerges).toContainText('user:');
+
+  await expect(characters).toContainText(/Unicode code point/i);
+  await expect(words).toContainText(/Spaces or line breaks/i);
+  await expect(bpe).toContainText(/learned merges/i);
+  await expect(comparison.getByRole('region', { name: 'Learned BPE merges' }))
+    .toContainText(/training conversations/i);
+
+  await page.getByRole('radio', { name: 'Advanced' }).check();
+  await expect(characters).toContainText(/chat lowercases first/i);
+  await expect(words).toContainText(/leading Unicode whitespace/i);
+  await expect(bpe).toContainText(/ascending rank/i);
+  await expect(appliedMerges).toContainText(/entered text/i);
+  expect(await input.inputValue()).toBe('user:');
+  expect(await visibleResults()).toEqual(resultsBeforeSwitch);
+
+  await input.fill('');
+  await expect(characters).toContainText('Enter text above to see its tokens.');
+  await expect(words).toContainText('Enter text above to see its tokens.');
+  await expect(bpe).toContainText('Enter text above to see its tokens.');
+  await expect(appliedMerges).toContainText('No learned merges apply to this input.');
+  await expect(appliedMerges.getByRole('listitem')).toHaveCount(0);
+  await expect(appliedMerges).toContainText('No text entered.');
+});
+
+test('the tokenizer tour stop explains the live comparison at both levels', async ({ page }) => {
+  await page.goto('/');
+
+  const tour = page.getByRole('region', { name: 'First-visit tour' });
+  for (let index = 0; index < 6; index += 1) {
+    await tour.getByRole('button', { name: 'Next' }).click();
+  }
+
+  await expect(tour.getByRole('heading', { level: 2 })).toHaveText('Compare tokenizers');
+  await expect(tour).toContainText(/ordered learned merges on your text/i);
+  await page.getByRole('radio', { name: 'Advanced' }).check();
+  await expect(tour).toContainText(/corpus frequencies/i);
+  await expect(tour).toContainText(/character-level tokenizer/i);
+
+  const input = page.getByRole('textbox', { name: 'Text to tokenize' });
+  await input.fill('user:');
+  await expect(page.getByRole('region', { name: 'Merges applied to this text' }))
+    .toContainText('user:');
 });
