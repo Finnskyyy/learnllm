@@ -15,6 +15,7 @@ import { decode, tokenize, type Tokenization } from './tokenizer.js';
 import { TRAINING_EXCHANGES } from './training.js';
 import { TraceInspector } from './inspector/TraceInspector.js';
 import { TokenizersComparison } from './TokenizersComparison.js';
+import { FirstVisitTour } from './FirstVisitTour.js';
 
 interface ChatTurn {
   prompt: string;
@@ -265,8 +266,15 @@ export function App() {
           <p className="hero-description">{copy.heroDescription}</p>
         </section>
 
+        <FirstVisitTour />
+
         <div className="workspace">
-          <section className="chat-card" aria-labelledby="chat-title">
+          <section
+            className="chat-card"
+            aria-labelledby="chat-title"
+            data-tour-target="chat"
+            tabIndex={-1}
+          >
             <div className="chat-card-header">
               <div className="chat-title-group">
                 <span className="chat-icon" aria-hidden="true">

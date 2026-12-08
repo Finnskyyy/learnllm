@@ -244,7 +244,12 @@ export const ContinuousTraining = forwardRef<ContinuousTrainingHandle, Continuou
     }
 
     return (
-      <section className="continuous-training" aria-labelledby="continuous-training-title">
+      <section
+        className="continuous-training"
+        aria-labelledby="continuous-training-title"
+        data-tour-target="worker"
+        tabIndex={-1}
+      >
         <div className="continuous-training-header">
           <div>
             <p className="continuous-training-eyebrow">Adam · worker training</p>

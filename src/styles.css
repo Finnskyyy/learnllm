@@ -120,6 +120,20 @@ body {
 .stat-value { color: #2a715d; font-family: 'Avenir Next', 'Segoe UI', sans-serif; font-size: 18px; font-weight: 700; letter-spacing: -.04em; }
 .stat-label { color: #87908a; font-size: 10px; text-align: right; }
 
+.first-visit-tour { position: sticky; z-index: 4; top: 12px; max-width: 860px; margin: -18px auto 20px; padding: 14px 18px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 18px; border: 1px solid #d5e7db; border-radius: 14px; background: rgba(248, 252, 247, .97); box-shadow: 0 8px 24px rgba(58, 68, 60, .12); }
+.first-visit-tour-copy { min-width: 0; }
+.first-visit-tour-progress { margin: 0 0 4px; color: #537369; font-family: SFMono-Regular, Menlo, monospace; font-size: 9px; letter-spacing: .06em; text-transform: uppercase; }
+.first-visit-tour h2 { margin: 0 0 4px; color: #303b37; font-family: 'Avenir Next', 'Segoe UI', sans-serif; font-size: 15px; letter-spacing: -.02em; }
+.first-visit-tour-copy > p:last-child { margin: 0; color: #737b79; font-size: 11px; line-height: 1.5; }
+.first-visit-tour-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.first-visit-tour-controls button { min-height: 34px; padding: 0 10px; border: 1px solid #dce5dc; border-radius: 8px; background: #fff; color: #53665b; font-size: 10px; font-weight: 600; }
+.first-visit-tour-controls button:hover:not(:disabled) { border-color: #a9cbb6; background: #edf6ef; }
+.first-visit-tour-controls button:disabled { cursor: not-allowed; opacity: .48; }
+.first-visit-tour-controls button:nth-child(2) { border-color: #236d5c; background: #236d5c; color: #fff; }
+.first-visit-tour-controls button:nth-child(2):hover { background: #185b4d; }
+.first-visit-tour-controls .first-visit-tour-dismiss { border-color: transparent; background: transparent; color: #737b79; }
+[data-tour-target]:focus { outline: 3px solid #6ab8a3; outline-offset: 4px; }
+
 @media (max-width: 880px) {
   .app-shell { padding-right: 22px; padding-left: 22px; }
   .hero { margin-top: 34px; }
@@ -135,6 +149,8 @@ body {
 }
 
 @media (max-width: 560px) {
+  .first-visit-tour { top: 8px; margin: -11px auto 13px; padding: 13px 14px; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .first-visit-tour-controls { justify-content: flex-start; }
   .app-shell { padding: 0 14px 18px; }
   .topbar { height: 75px; }
   .device-badge { height: 30px; padding: 0 9px; gap: 7px; font-size: 9px; }

@@ -5,6 +5,52 @@ export const copy = Object.freeze({
   browserBadge: 'Runs in your browser',
   heroTitle: 'Say hello to your first language model.',
   heroDescription: 'Ask a question, then reveal the reply one character at a time.',
+  tour: Object.freeze({
+    region: 'First-visit tour',
+    controls: 'Tour controls',
+    stepLabel: (step: number, total: number) => `Step ${step} of ${total}`,
+    previous: 'Previous',
+    next: 'Next',
+    dismiss: 'Dismiss tour',
+    finish: 'Finish tour',
+    steps: Object.freeze([
+      Object.freeze({
+        target: 'chat',
+        title: 'Start with a conversation',
+        description: 'Try a prompt and reveal the reply one character at a time.',
+      }),
+      Object.freeze({
+        target: 'input-embedding',
+        title: 'Input becomes embeddings',
+        description: 'Follow a character to its token ID and learned embedding row.',
+      }),
+      Object.freeze({
+        target: 'attention',
+        title: 'Attention reads the context',
+        description: 'Inspect how this layer compares query and key values.',
+      }),
+      Object.freeze({
+        target: 'probabilities-selection',
+        title: 'Probabilities drive selection',
+        description: 'Trace softmax probabilities and the rule that selects a character.',
+      }),
+      Object.freeze({
+        target: 'slow-motion',
+        title: 'Watch one weight learn',
+        description: 'Step through a prediction, its loss, and one real weight update.',
+      }),
+      Object.freeze({
+        target: 'worker',
+        title: 'Train with the worker',
+        description: 'Run background training, watch the loss, and stop whenever you like.',
+      }),
+      Object.freeze({
+        target: 'tokenizer',
+        title: 'Compare tokenizers',
+        description: 'See how character, word, and learned BPE splits change the same text.',
+      }),
+    ]),
+  }),
   chatTitle: 'Start a conversation',
   chatDescription: 'A little model, trained on eight short exchanges.',
   examplesHeading: 'A few prompts it knows',

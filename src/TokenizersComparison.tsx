@@ -70,7 +70,12 @@ export function TokenizersComparison() {
   const [text, setText] = useState<string>(copy.initialText);
 
   return (
-    <section className="tokenizer-comparison" aria-labelledby="tokenizer-comparison-title">
+    <section
+      className="tokenizer-comparison"
+      aria-labelledby="tokenizer-comparison-title"
+      data-tour-target="tokenizer"
+      tabIndex={-1}
+    >
       <header className="tokenizer-comparison-header">
         <div>
           <h2 id="tokenizer-comparison-title">{copy.title}</h2>

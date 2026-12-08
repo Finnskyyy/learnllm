@@ -121,6 +121,8 @@ export function SlowMotionTraining({
     <section
       className="slow-motion-training"
       aria-labelledby="slow-motion-title"
+      data-tour-target="slow-motion"
+      tabIndex={-1}
     >
       <div className="slow-motion-header">
         <div>
