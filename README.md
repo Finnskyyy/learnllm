@@ -1,6 +1,8 @@
 # learnllm
 
-A small character-level transformer, trained on eight short exchanges and served as a static browser app. The source repository is private; the public `learnllm-demo` repository contains only the production build and license.
+[Open the live LearnLLM sandbox](https://finnskyyy.github.io/learnllm/).
+
+A small character-level transformer trained on eight short exchanges. Run it in your browser, inspect a prediction, or watch training change the weights.
 
 ## Setup and run
 
@@ -35,7 +37,7 @@ corepack pnpm exec playwright install chromium
 
 ## Build and size
 
-`corepack pnpm build` writes the static site to `dist/`, includes the project MIT license and a generated `THIRD_PARTY_LICENSES.md`, disables source maps, and uses relative asset URLs so the same build works at `/learnllm-demo/`. The trained model JSON is compiled into the JavaScript bundle rather than shipped as a separate request.
+`corepack pnpm build` writes the static site to `dist/`, includes the project MIT license and a generated `THIRD_PARTY_LICENSES.md`, disables source maps, and uses relative asset URLs so the same build works at `/learnllm/`. The trained model JSON is compiled into the JavaScript bundle rather than shipped as a separate request.
 
 Current model measurements (uncompressed): `src/pretrained-model.json` is 299,586 bytes; the model has 8,738 Float64 parameters (69,904 bytes in packed binary form). The selected full trace uses 46 unique Float64 buffers and 245,888 bytes for the 17-token startup `hello` prediction, and 46 buffers and 2,461,280 bytes at the 64-token context limit. Measure the current files and trace after building:
 
@@ -48,17 +50,17 @@ The trace measurement counts unique backing `ArrayBuffer`s reachable from the fo
 
 ## Live check
 
-The retained Playwright check opens the supplied Pages URL directly at `/learnllm-demo/`, confirms the model rendered and base-relative JS/CSS assets loaded, sends `hello`, steps through `hi!` and its newline, and fails on browser errors:
+The retained Playwright check opens the supplied Pages URL directly at `/learnllm/`, confirms the model rendered and base-relative JS/CSS assets loaded, sends `hello`, steps through `hi!` and its newline, and fails on browser errors:
 
 ```sh
-node scripts/check-live-demo.mjs https://finnskyyy.github.io/learnllm-demo/
+node scripts/check-live-demo.mjs https://finnskyyy.github.io/learnllm/
 ```
 
 To reproduce the same subpath check locally after building, copy the output beneath that path and serve the containing directory:
 
 ```sh
-mkdir -p /tmp/learnllm-pages/learnllm-demo
-cp -R dist/. /tmp/learnllm-pages/learnllm-demo/
+mkdir -p /tmp/learnllm-pages/learnllm
+cp -R dist/. /tmp/learnllm-pages/learnllm/
 cd /tmp/learnllm-pages
 python3 -m http.server 4213 --bind 127.0.0.1
 ```
@@ -66,27 +68,12 @@ python3 -m http.server 4213 --bind 127.0.0.1
 In a second terminal, run:
 
 ```sh
-node scripts/check-live-demo.mjs http://127.0.0.1:4213/learnllm-demo/
+node scripts/check-live-demo.mjs http://127.0.0.1:4213/learnllm/
 ```
 
-## Publish the build-only demo
+## Publish to GitHub Pages
 
-Keep source changes in private `Finnskyyy/learnllm`. To publish, build the accepted `integration/issue-1` source branch, then replace the contents of the public `Finnskyyy/learnllm-demo` `main` checkout with `dist/` and commit only those generated files:
-
-```sh
-git clone --branch integration/issue-1 git@github.com:Finnskyyy/learnllm.git
-cd learnllm
-corepack pnpm install --frozen-lockfile
-corepack pnpm build
-git clone --branch main git@github.com:Finnskyyy/learnllm-demo.git ../learnllm-demo
-cd ../learnllm-demo
-rsync -a --delete --exclude='.git/' ../learnllm/dist/ ./
-git add -A
-git commit -m "Publish learnllm demo build"
-git push origin main
-```
-
-GitHub Pages serves the public repository's `main` root at `https://finnskyyy.github.io/learnllm-demo/`. The public repository contains only generated site files and license notices; never copy source, tests, lockfiles, or build tooling there.
+A push to `main` runs the [Pages workflow](.github/workflows/pages.yml) in this public repository. It installs the locked dependencies, type-checks and tests the source, then builds and deploys `dist/`. The live site is [LearnLLM on GitHub Pages](https://finnskyyy.github.io/learnllm/).
 
 ## Optional full worker acceptance
 
