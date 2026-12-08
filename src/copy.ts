@@ -3,6 +3,11 @@ export const copy = Object.freeze({
   brand: 'learnllm',
   brandDescriptor: 'a hands-on language lab',
   browserBadge: 'Runs in your browser',
+  learningLevel: Object.freeze({
+    legend: 'Explanation level',
+    beginner: 'Beginner',
+    advanced: 'Advanced',
+  }),
   heroTitle: 'Say hello to your first language model.',
   heroDescription: 'Ask a question, then reveal the reply one character at a time.',
   tour: Object.freeze({
@@ -17,37 +22,58 @@ export const copy = Object.freeze({
       Object.freeze({
         target: 'chat',
         title: 'Start with a conversation',
-        description: 'Try a prompt and reveal the reply one character at a time.',
+        description: Object.freeze({
+          beginner: 'Send a message, then reveal one reply character at a time. Each new character joins the text the model can read for its next choice.',
+          advanced: 'Each step scores the 34-character vocabulary from the current prompt and generated prefix, then appends the chosen character as context for the next prediction.',
+        }),
       }),
       Object.freeze({
         target: 'input-embedding',
         title: 'Input becomes embeddings',
-        description: 'Follow a character to its token ID and learned embedding row.',
+        description: Object.freeze({
+          beginner: 'Follow a character to its token ID and learned embedding row.',
+          advanced: 'Inspect the token ID lookup and the learned vector added for each input character.',
+        }),
       }),
       Object.freeze({
         target: 'attention',
         title: 'Attention reads the context',
-        description: 'Inspect how this layer compares query and key values.',
+        description: Object.freeze({
+          beginner: 'Inspect how this layer compares the current character with earlier characters.',
+          advanced: 'Inspect how this layer compares query and key vectors to score available context positions.',
+        }),
       }),
       Object.freeze({
         target: 'probabilities-selection',
         title: 'Probabilities drive selection',
-        description: 'Trace softmax probabilities and the rule that selects a character.',
+        description: Object.freeze({
+          beginner: 'See how the model ranks possible next characters and chooses one.',
+          advanced: 'Trace softmax probabilities and the decoding rule that selects a character.',
+        }),
       }),
       Object.freeze({
         target: 'slow-motion',
         title: 'Watch one weight learn',
-        description: 'Step through a prediction, its loss, and one real weight update.',
+        description: Object.freeze({
+          beginner: 'Step through a guess, how far it is from the expected character, and the change to one weight.',
+          advanced: 'Step through a prediction, its cross-entropy loss, gradient, and one SGD weight update.',
+        }),
       }),
       Object.freeze({
         target: 'worker',
         title: 'Train with the worker',
-        description: 'Run background training, watch the loss, and stop whenever you like.',
+        description: Object.freeze({
+          beginner: 'Run training in the background, watch how its error changes, and stop whenever you like.',
+          advanced: 'Run background Adam updates and compare loss, gradient, and parameter snapshots.',
+        }),
       }),
       Object.freeze({
         target: 'tokenizer',
         title: 'Compare tokenizers',
-        description: 'See how character, word, and learned BPE splits change the same text.',
+        description: Object.freeze({
+          beginner: 'See how character, word, and learned BPE splits change the same text.',
+          advanced: 'Compare character and word boundaries with the ordered merges learned by this BPE tokenizer.',
+        }),
       }),
     ]),
   }),
@@ -71,6 +97,23 @@ export const copy = Object.freeze({
   newlineExplanation: 'The model chose newline to end this reply.',
   predictionRegion: 'Next character prediction',
   predictionTitle: 'Next character',
+  chatExplanation: Object.freeze({
+    region: 'Chat learning explanation',
+    waiting: Object.freeze({
+      beginner: 'No character has been emitted yet. The user message is the text the model can read. Choose “Next character” to see which character the model chooses from its set of 34 characters. It adds that character to the text it reads for the next choice.',
+      advanced: 'The current context ends with the prompt and bot marker; no output token has been selected yet. Choose “Next character” to score the 34-character vocabulary and select one token using this turn’s decoding strategy.',
+    }),
+    selected: (
+      character: string,
+      strategy: 'greedy' | 'sample',
+      ended: boolean,
+    ) => Object.freeze({
+      beginner: ended
+        ? `The model chose the end-of-reply newline shown below, so this reply is complete. Its earlier character choices are shown in the reply and prediction history.`
+        : `The prediction panel shows the choices for this step and the one the model picked: “${character}”. The reply includes it. For the next step, it joins the text the model can read.`,
+      advanced: `For this step, the model reads up to the latest 128 characters of chat text shown above. Its two transformer blocks assign a logit to each of the 34 characters, and softmax converts those scores to probabilities. ${strategy === 'greedy' ? 'Greedy decoding chooses the highest-probability character.' : 'Sampling chooses from that probability distribution.'} The panel shows the most likely and chosen characters with the top three probabilities.${ended ? ' The chosen newline marks the end of the reply.' : ` The chosen character “${character}” is appended to the context used by the next prediction.`}`,
+    }),
+  }),
   mostLikelyChoice: 'Most likely',
   chosenChoice: 'Chosen',
   stepThroughReply: 'Step through reply',

@@ -16,6 +16,7 @@ import { TRAINING_EXCHANGES } from './training.js';
 import { TraceInspector } from './inspector/TraceInspector.js';
 import { TokenizersComparison } from './TokenizersComparison.js';
 import { FirstVisitTour } from './FirstVisitTour.js';
+import { LearningLevelControl, useLearningLevel, type LearningLevel } from './learning-level.js';
 
 interface ChatTurn {
   prompt: string;
@@ -81,11 +82,24 @@ function predictionCharacter(character: string): string {
   return character;
 }
 
+function chatLearningExplanation(turn: ChatTurn, level: LearningLevel): string {
+  const prediction = turn.steps[turn.selectedStepIndex ?? -1];
+  if (!prediction) return copy.chatExplanation.waiting[level];
+
+  const character = decode([prediction.selectedTokenId]);
+  return copy.chatExplanation.selected(
+    predictionCharacter(character),
+    turn.settings.strategy,
+    character === '\n',
+  )[level];
+}
+
 function formatProbability(probability: number): string {
   return `${(probability * 100).toFixed(1)}%`;
 }
 
 export function App() {
+  const { level } = useLearningLevel();
   const [draft, setDraft] = useState('');
   const [activeModel, setActiveModel] = useState(pretrainedModel);
   const [activeModelDescription, setActiveModelDescription] = useState('shipped pretrained model');
@@ -254,9 +268,12 @@ export function App() {
             <span className="brand-caption">{copy.brandDescriptor}</span>
           </span>
         </a>
-        <div className="device-badge">
-          <span className="device-dot" aria-hidden="true" />
-          {copy.browserBadge}
+        <div className="topbar-tools">
+          <LearningLevelControl />
+          <div className="device-badge">
+            <span className="device-dot" aria-hidden="true" />
+            {copy.browserBadge}
+          </div>
         </div>
       </header>
 
@@ -356,6 +373,12 @@ export function App() {
                         </div>
                       </section>
                     )}
+                    <section
+                      aria-label={copy.chatExplanation.region}
+                      className="chat-learning-explanation"
+                    >
+                      <p>{chatLearningExplanation(turn, level)}</p>
+                    </section>
                     {turn.known
                       ? <p className="turn-note known-note">{copy.knownPromptNote}</p>
                       : <p className="turn-note unfamiliar-note">{copy.unfamiliarPromptNote(TRAINING_EXCHANGES.length)}</p>}

@@ -17,6 +17,88 @@ test('opens with a generated example, its next-character prediction, and a promp
   expect(pageErrors).toEqual([]);
 });
 
+test('switches chat explanations without changing the reply and shares the level with the tour', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+
+  const levelControl = page.getByRole('group', { name: 'Explanation level' });
+  const beginner = levelControl.getByRole('radio', { name: 'Beginner' });
+  const advanced = levelControl.getByRole('radio', { name: 'Advanced' });
+  const tour = page.getByRole('region', { name: 'First-visit tour' });
+
+  await expect(beginner).toBeChecked();
+  const exampleReply = page.getByRole('article', { name: 'bot message' }).first();
+  const exampleExplanation = exampleReply.getByRole('region', { name: 'Chat learning explanation' });
+  const examplePrediction = exampleReply.getByRole('region', { name: 'Next character prediction' });
+  const examplePredictionBeforeSwitch = await examplePrediction.innerText();
+  await expect(exampleExplanation).toContainText('The prediction panel shows the choices for this step');
+  await expect(tour.getByText(/Send a message/)).toBeVisible();
+  await beginner.focus();
+  await beginner.press('ArrowRight');
+  await expect(advanced).toBeChecked();
+  await expect(exampleExplanation).toContainText('softmax converts those scores to probabilities');
+  await expect.poll(() => examplePrediction.innerText()).toBe(examplePredictionBeforeSwitch);
+  await expect(tour.getByText(/Each step scores/)).toBeVisible();
+
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) {
+    await page.setViewportSize(viewport);
+    await page.getByRole('region', { name: 'Trace inspector' }).scrollIntoViewIfNeeded();
+    const levelBounds = await levelControl.boundingBox();
+    const tourBounds = await tour.boundingBox();
+    expect(levelBounds).not.toBeNull();
+    expect(tourBounds).not.toBeNull();
+    expect(levelBounds!.y).toBeGreaterThanOrEqual(0);
+    expect(levelBounds!.y + levelBounds!.height).toBeLessThan(viewport.height);
+    expect(tourBounds!.y).toBeGreaterThan(levelBounds!.y + levelBounds!.height);
+  }
+
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await tour.getByRole('button', { name: 'Dismiss tour' }).click();
+  await beginner.check();
+  await page.getByRole('textbox', { name: 'Your message' }).fill('hello');
+  await page.getByRole('button', { name: 'Send message' }).click();
+
+  const reply = page.getByRole('article', { name: 'bot message' }).last();
+  const explanation = reply.getByRole('region', { name: 'Chat learning explanation' });
+  const advance = page.getByRole('button', { name: 'Next character' });
+  await expect(advance).toBeVisible();
+  await expect(reply.getByRole('paragraph').first()).toHaveText('');
+  await expect(explanation).toContainText('No character has been emitted yet');
+
+  await beginner.focus();
+  await beginner.press('ArrowRight');
+  await expect(advanced).toBeChecked();
+  await expect(reply.getByRole('paragraph').first()).toHaveText('');
+  await expect(explanation).toContainText('34-character vocabulary');
+
+  await advance.click();
+  await expect(reply.getByRole('paragraph').first()).toHaveText('h');
+  const prediction = reply.getByRole('region', { name: 'Next character prediction' });
+  const predictionBeforeSwitch = await prediction.innerText();
+  await expect(explanation).toContainText('chosen character');
+
+  await beginner.check();
+  await expect(reply.getByRole('paragraph').first()).toHaveText('h');
+  await expect.poll(() => prediction.innerText()).toBe(predictionBeforeSwitch);
+  await expect(explanation).toContainText('For the next step, it joins the text the model can read');
+
+  await advance.click();
+  await expect(reply.getByRole('paragraph').first()).toHaveText('hi');
+  await advance.click();
+  await expect(reply.getByRole('paragraph').first()).toHaveText('hi!');
+  await advance.click();
+  await expect(reply.getByLabel(/chose newline to end this reply/)).toBeVisible();
+  await expect(explanation).toContainText('chose the end-of-reply newline');
+  await expect(advance).toBeHidden();
+
+  await reply.getByRole('button', { name: 'Step through reply' }).click();
+  const replay = page.getByRole('article', { name: 'bot message' }).last();
+  await expect(replay.getByRole('paragraph').first()).toHaveText('');
+  await expect(replay.getByRole('region', { name: 'Chat learning explanation' }))
+    .toContainText('No character has been emitted yet');
+  await expect(beginner).toBeChecked();
+});
+
 test('a known prompt reveals one generated character at a time through newline', async ({ page }) => {
   await page.goto('/');
 

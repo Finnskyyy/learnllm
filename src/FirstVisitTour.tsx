@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { copy } from './copy.js';
+import { useLearningLevel } from './learning-level.js';
 
 const STORAGE_KEY = 'learnllm.first-visit-tour';
 
@@ -9,6 +10,7 @@ function initialStep(): number | null {
 
 export function FirstVisitTour() {
   const [stepIndex, setStepIndex] = useState<number | null>(initialStep);
+  const { level } = useLearningLevel();
   const steps = copy.tour.steps;
   const step = stepIndex === null ? null : steps[stepIndex];
 
@@ -34,7 +36,7 @@ export function FirstVisitTour() {
       <div aria-live="polite" className="first-visit-tour-copy">
         <p className="first-visit-tour-progress">{copy.tour.stepLabel(stepIndex + 1, steps.length)}</p>
         <h2>{step.title}</h2>
-        <p>{step.description}</p>
+        <p>{step.description[level]}</p>
       </div>
       <nav aria-label={copy.tour.controls} className="first-visit-tour-controls">
         <button
