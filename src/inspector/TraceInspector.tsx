@@ -132,6 +132,7 @@ export function TraceInspector({
   const character = decode([tokenId]);
   const layerOne = trace.layers[0];
   const layerTwo = trace.layers[1];
+  const layerTwoInput = layerOne?.output ?? trace.embeddings;
   const finalLogitOffset = (trace.logits.rows - 1) * trace.logits.columns;
   const nextLogits = trace.logits.data.subarray(finalLogitOffset, finalLogitOffset + trace.logits.columns);
   const finalNormalizedOffset = (trace.finalNormalized.rows - 1) * trace.finalNormalized.columns;
@@ -219,11 +220,11 @@ export function TraceInspector({
     }
 
     if (selectedStation === 'Layer 1' && layerOne) {
-      return <LayerInspector key={selectedStation} layer={layerOne} layerNumber={1} selectedPosition={position} />;
+      return <LayerInspector key={selectedStation} blockInput={trace.embeddings} layer={layerOne} layerNumber={1} selectedPosition={position} />;
     }
 
     if (selectedStation === 'Layer 2' && layerTwo) {
-      return <LayerInspector key={selectedStation} layer={layerTwo} layerNumber={2} selectedPosition={position} />;
+      return <LayerInspector key={selectedStation} blockInput={layerTwoInput} layer={layerTwo} layerNumber={2} selectedPosition={position} />;
     }
 
     if (selectedStation === 'Logits') {

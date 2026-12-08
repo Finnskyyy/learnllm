@@ -7,6 +7,7 @@ import { MatrixHeatmap } from './MatrixHeatmap.js';
 
 interface LayerInspectorProps {
   layer: TransformerLayerTrace;
+  blockInput: Matrix;
   selectedPosition: number;
   layerNumber: 1 | 2;
 }
@@ -36,7 +37,7 @@ function productsForQuery(
   };
 }
 
-export function LayerInspector({ layer, selectedPosition, layerNumber }: LayerInspectorProps) {
+export function LayerInspector({ layer, blockInput, selectedPosition, layerNumber }: LayerInspectorProps) {
   const [selectedStageId, setSelectedStageId] = useState<LayerStageId>('normalized-attention');
   const [head, setHead] = useState(0);
   const [queryPosition, setQueryPosition] = useState(selectedPosition);
@@ -123,6 +124,7 @@ export function LayerInspector({ layer, selectedPosition, layerNumber }: LayerIn
   const selectedCellValue = formatEightDecimalNumber(
     selectedMatrix.matrix.data[clampedCellRow * selectedMatrix.matrix.columns + clampedCellColumn] ?? 0,
   );
+  const selectedCellOffset = clampedCellRow * selectedMatrix.matrix.columns + clampedCellColumn;
   const componentProducts = products.map((product, component) =>
     `${formatEightDecimalNumber(queryValues[component] ?? 0)} × ${formatEightDecimalNumber(keyValues[component] ?? 0)} = ${formatEightDecimalNumber(product)}`,
   ).join('; ');
@@ -174,6 +176,31 @@ export function LayerInspector({ layer, selectedPosition, layerNumber }: LayerIn
       formatEightDecimalNumber(attentionWeight),
     );
   }
+  const residualOperands = selectedStageId === 'attention-residual'
+    ? layerInspectorCopy.residualOperands(
+      'attention',
+      clampedCellRow + 1,
+      clampedCellColumn + 1,
+      formatEightDecimalNumber(blockInput.data[selectedCellOffset] ?? 0),
+      formatEightDecimalNumber(layer.attentionProjection.data[selectedCellOffset] ?? 0),
+      formatEightDecimalNumber(layer.afterAttentionResidual.data[selectedCellOffset] ?? 0),
+    )
+    : selectedStageId === 'layer-output'
+      ? layerInspectorCopy.residualOperands(
+        'feed-forward',
+        clampedCellRow + 1,
+        clampedCellColumn + 1,
+        formatEightDecimalNumber(layer.afterAttentionResidual.data[selectedCellOffset] ?? 0),
+        formatEightDecimalNumber(layer.mlpProjection.data[selectedCellOffset] ?? 0),
+        formatEightDecimalNumber(layer.output.data[selectedCellOffset] ?? 0),
+      )
+      : undefined;
+  const destination = selectedStageId === 'layer-output'
+    ? {
+      beginner: layerInspectorCopy.layerOutputDestination(layerNumber, 'beginner'),
+      advanced: layerInspectorCopy.layerOutputDestination(layerNumber, 'advanced'),
+    }
+    : undefined;
 
   return (
     <section aria-label={layerInspectorCopy.region} className="layer-inspector">
@@ -193,6 +220,8 @@ export function LayerInspector({ layer, selectedPosition, layerNumber }: LayerIn
       <LayerStageSummary
         attentionDetail={attentionDetail}
         layerNumber={layerNumber}
+        residualOperands={residualOperands}
+        destination={destination}
         selectedCellLabel={selectedCellLabel}
         selectedCellValue={selectedCellValue}
         stage={stage}

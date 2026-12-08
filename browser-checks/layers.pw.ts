@@ -21,6 +21,7 @@ const layerStages = [
 ] as const;
 
 const attentionStages = layerStages.slice(0, 9);
+const laterLayerStages = layerStages.slice(9);
 
 function numericValue(text: string | null): number {
   return Number(text);
@@ -202,6 +203,70 @@ test('explains the first nine operations at both levels and keeps the selected a
   }
 });
 
+test('explains every later layer operation in both blocks and preserves live residual operands', async ({ page }) => {
+  await page.goto('/');
+
+  const tour = page.getByRole('region', { name: 'First-visit tour' });
+  await tour.getByRole('button', { name: 'Dismiss tour' }).click();
+  const inspector = page.getByRole('region', { name: 'Trace inspector' });
+  const stage = inspector.getByLabel('Layer computation step');
+  const explanation = inspector.getByTestId('layer-stage-explanation');
+  const cellLabel = inspector.getByTestId('layer-heatmap-cell-label');
+  const cellValue = inspector.getByTestId('layer-heatmap-cell-value');
+
+  for (const layer of ['Layer 1', 'Layer 2']) {
+    await inspector.getByRole('button', { name: layer }).click();
+    for (const level of ['Beginner', 'Advanced']) {
+      await page.getByRole('radio', { name: level }).check();
+      for (const [stageId, stageTitle] of laterLayerStages) {
+        await stage.selectOption(stageId);
+        await expect(inspector.getByTestId('layer-stage-title')).toHaveText(stageTitle);
+        await expect(explanation).not.toBeEmpty();
+        await expect(inspector.getByTestId('layer-stage-cell-context'))
+          .toContainText(await cellLabel.textContent() ?? '');
+        await expect(inspector.getByTestId('layer-stage-cell-context'))
+          .toContainText(await cellValue.textContent() ?? '');
+
+        if (stageId === 'attention-residual' || stageId === 'layer-output') {
+          const operands = inspector.getByTestId('layer-stage-operands');
+          await expect(operands).toBeVisible();
+          const equation = await operands.textContent() ?? '';
+          if (stageId === 'attention-residual') {
+            expect(equation).toMatch(/block input|blockInput/);
+            expect(equation).toMatch(/attention projection|attentionProjection/);
+          } else {
+            expect(equation).toMatch(/attention residual|attentionResidual/);
+            expect(equation).toMatch(/feed-forward projection|mlpProjection/);
+          }
+          const values = [...equation.matchAll(/-?\d+\.\d{8}/g)].map(([value]) => Number(value));
+          expect(values, `${layer} ${level} ${stageId} shows both operands and its result`).toHaveLength(3);
+          expect(values[0]! + values[1]!).toBeCloseTo(values[2]!, 7);
+          expect(equation).toContain(await cellValue.textContent() ?? '');
+        }
+        if (stageId === 'layer-output') {
+          const destination = inspector.getByTestId('layer-stage-destination');
+          if (layer === 'Layer 1') await expect(destination).toContainText('Layer 2');
+          else {
+            await expect(destination).toContainText(/final (layer )?normalization/i);
+            await expect(destination).toContainText(/next[- ]character/);
+          }
+        }
+
+        const copyForLevel = await explanation.textContent();
+        await expect(inspector.getByRole('button', { name: layer })).toHaveAttribute('aria-pressed', 'true');
+        if (level === 'Advanced') {
+          expect(copyForLevel).not.toBe('');
+        } else {
+          await page.getByRole('radio', { name: 'Advanced' }).check();
+          expect(await explanation.textContent(), `${layer} ${stageId} has level-specific text`).not.toBe(copyForLevel);
+          await page.getByRole('radio', { name: 'Beginner' }).check();
+        }
+      }
+    }
+  }
+
+});
+
 test('the attention tour opens the causal-mask example and explains where to inspect it', async ({ page }) => {
   await page.goto('/');
 
@@ -216,6 +281,9 @@ test('the attention tour opens the causal-mask example and explains where to ins
   const inspector = page.getByRole('region', { name: 'Trace inspector' });
   await expect(tourTitle).toHaveText('Attention reads the context');
   await expect(tour.locator('.first-visit-tour-copy')).toContainText(/future|later/i);
+  await expect(tour.locator('.first-visit-tour-copy')).toContainText('Attended heads');
+  await expect(tour.locator('.first-visit-tour-copy')).toContainText('Layer 1');
+  await expect(tour.locator('.first-visit-tour-copy')).toContainText('Layer 2');
   await expect(inspector.getByRole('button', { name: 'Layer 1' })).toHaveAttribute('aria-pressed', 'true');
   const stage = inspector.getByLabel('Layer computation step');
   await expect(stage).toHaveValue('normalized-attention');
@@ -224,5 +292,7 @@ test('the attention tour opens the causal-mask example and explains where to ins
 
   await page.getByRole('radio', { name: 'Advanced' }).check();
   await expect(tour.locator('.first-visit-tour-copy')).toContainText(/scaled|softmax|score/i);
+  await expect(tour.locator('.first-visit-tour-copy')).toContainText('W_Ozᵢ + b_O');
+  await expect(tour.locator('.first-visit-tour-copy')).toContainText('context-length × 16');
   await expect(inspector.getByTestId('layer-stage-explanation')).not.toBeEmpty();
 });
