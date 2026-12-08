@@ -37,6 +37,9 @@ export function EmbeddingHeatmap({ trace, selectedPosition }: EmbeddingHeatmapPr
   const allValues = rows.flatMap((row) => Array.from(row));
   const maximum = Math.max(0.000001, ...allValues.map((value) => Math.abs(value)));
   const cellValue = rows[selectedCell.row]?.[selectedCell.column] ?? 0;
+  const tokenValue = rows[0]?.[selectedCell.column] ?? 0;
+  const positionValue = rows[1]?.[selectedCell.column] ?? 0;
+  const addedValue = rows[2]?.[selectedCell.column] ?? 0;
   const selectedRowName = inspectorCopy.embeddingRows[selectedCell.row] ?? inspectorCopy.embeddingRows[0];
 
   useEffect(() => {
@@ -129,6 +132,14 @@ export function EmbeddingHeatmap({ trace, selectedPosition }: EmbeddingHeatmapPr
         <span>{selectedRowName} · {inspectorCopy.dimensions} {selectedCell.column + 1}</span>
         <strong data-testid="embedding-cell-value">{cellValue.toFixed(10)}</strong>
       </div>
+      <p aria-live="polite" className="embedding-column-equation" data-testid="embedding-column-equation">
+        {inspectorCopy.embeddingColumnEquation(
+          selectedCell.column + 1,
+          tokenValue.toFixed(10),
+          positionValue.toFixed(10),
+          addedValue.toFixed(10),
+        )}
+      </p>
     </div>
   );
 }

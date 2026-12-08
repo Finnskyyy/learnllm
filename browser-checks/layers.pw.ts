@@ -20,6 +20,8 @@ const layerStages = [
   ['layer-output', 'Layer output'],
 ] as const;
 
+const attentionStages = layerStages.slice(0, 9);
+
 function numericValue(text: string | null): number {
   return Number(text);
 }
@@ -99,4 +101,128 @@ test('inspects each layer intermediate and reconciles allowed and masked attenti
       await expect(inspector.getByTestId('attention-probability')).toHaveText('0.00000000');
     }
   }
+});
+
+test('explains the first nine operations at both levels and keeps the selected attention trace', async ({ page }) => {
+  await page.goto('/');
+
+  const tour = page.getByRole('region', { name: 'First-visit tour' });
+  await tour.getByRole('button', { name: 'Dismiss tour' }).click();
+
+  const inspector = page.getByRole('region', { name: 'Trace inspector' });
+  await expect(page.getByRole('radio', { name: 'Beginner' })).toBeChecked();
+
+  for (const layer of ['Layer 1', 'Layer 2']) {
+    await inspector.getByRole('button', { name: layer }).click();
+    await page.getByRole('radio', { name: 'Beginner' }).check();
+    await expect(inspector.getByRole('button', { name: layer })).toHaveAttribute('aria-pressed', 'true');
+    const stage = inspector.getByLabel('Layer computation step');
+    const explanation = inspector.getByTestId('layer-stage-explanation');
+    const blockIntroduction = inspector.getByTestId('layer-block-introduction');
+    const cellLabel = inspector.getByTestId('layer-heatmap-cell-label');
+    const cellValue = inspector.getByTestId('layer-heatmap-cell-value');
+
+    if (layer === 'Layer 1') {
+      await expect(blockIntroduction).toContainText('token vector added to its learned position vector');
+    } else {
+      await expect(blockIntroduction).toContainText('outputs of Layer 1');
+    }
+
+    await inspector.getByLabel('Attention head').selectOption('1');
+    await inspector.getByLabel('Query position').selectOption({ label: '3' });
+    await inspector.getByLabel('Key position').selectOption({ label: '1' });
+
+    for (const [stageId, stageTitle] of attentionStages) {
+      await stage.selectOption(stageId);
+      await expect(inspector.getByTestId('layer-stage-title')).toHaveText(stageTitle);
+      await expect(explanation).not.toBeEmpty();
+      await expect(inspector.getByTestId('layer-stage-cell-context')).toContainText(await cellLabel.textContent() ?? '');
+      await expect(inspector.getByTestId('layer-stage-cell-context')).toContainText(await cellValue.textContent() ?? '');
+
+      const beginnerCopy = await explanation.textContent();
+      await page.getByRole('radio', { name: 'Advanced' }).check();
+      const advancedCopy = await explanation.textContent();
+      expect(advancedCopy, `${layer} ${stageId} advanced explanation`).not.toBe(beginnerCopy);
+      await expect(advancedCopy ?? '').not.toBe('');
+      if (stageId === 'normalized-attention') {
+        if (layer === 'Layer 1') {
+          await expect(blockIntroduction).toContainText('context-length × 16 embedding matrix');
+        } else {
+          await expect(blockIntroduction).toContainText('Layer 1’s context-length × 16 output matrix');
+        }
+      }
+      await expect(inspector.getByLabel('Layer computation step')).toHaveValue(stageId);
+      await expect(inspector.getByLabel('Attention head')).toHaveValue('1');
+      await expect(inspector.getByLabel('Query position').locator('option:checked')).toHaveText('3');
+      await expect(inspector.getByLabel('Key position').locator('option:checked')).toHaveText('1');
+      await page.getByRole('radio', { name: 'Beginner' }).check();
+    }
+
+    await stage.selectOption('query-key-products');
+    const products = await inspector.getByTestId('attention-product-component').allTextContents();
+    const rawScore = await inspector.getByTestId('attention-raw-score').textContent();
+    const scaledScore = await inspector.getByTestId('attention-scaled-score').textContent();
+    await page.getByRole('radio', { name: 'Advanced' }).check();
+    const productExplanation = await inspector.getByTestId('attention-stage-example').textContent() ?? '';
+    for (const product of products) expect(productExplanation).toContain(product);
+    expect(productExplanation).toContain(rawScore ?? '');
+    expect(productExplanation).toContain(scaledScore ?? '');
+    await expect(inspector.getByTestId('attention-mask-status')).toHaveText('Allowed');
+    await expect(inspector.getByTestId('attention-probability')).not.toHaveText('0.00000000');
+
+    await stage.selectOption('masked-scores');
+    await inspector.getByLabel('Query position').selectOption({ label: '1' });
+    await inspector.getByLabel('Key position').selectOption({ label: '2' });
+    await expect(inspector.getByTestId('attention-mask-status')).toHaveText('Masked (future position)');
+    await expect(inspector.getByTestId('attention-final-score')).toHaveText('−∞');
+    await expect(inspector.getByTestId('attention-probability')).toHaveText('0.00000000');
+    const heatmap = inspector.getByLabel('Layer value heatmap');
+    await heatmap.focus();
+    await heatmap.press('ArrowDown');
+    await heatmap.press('ArrowRight');
+    const maskedCellLabel = await cellLabel.textContent();
+    const maskedCellValue = await cellValue.textContent();
+    await expect(inspector.getByTestId('layer-stage-cell-context')).toContainText(maskedCellLabel ?? '');
+    await expect(inspector.getByTestId('layer-stage-cell-context')).toContainText(maskedCellValue ?? '');
+    await page.getByRole('radio', { name: 'Beginner' }).check();
+    const beginnerMaskCopy = await inspector.locator('.layer-stage-summary').textContent() ?? '';
+    expect(beginnerMaskCopy.toLowerCase()).toMatch(/future|later/);
+    expect(beginnerMaskCopy.toLowerCase()).toMatch(/give away|answer/);
+    await page.getByRole('radio', { name: 'Advanced' }).check();
+    const advancedMaskCopy = await inspector.locator('.layer-stage-summary').textContent() ?? '';
+    expect(advancedMaskCopy).toContain('−∞');
+    expect(advancedMaskCopy).toContain('0.00000000');
+    await expect(inspector.getByRole('button', { name: layer })).toHaveAttribute('aria-pressed', 'true');
+    await expect(stage).toHaveValue('masked-scores');
+    await expect(inspector.getByLabel('Attention head')).toHaveValue('1');
+    await expect(inspector.getByLabel('Query position').locator('option:checked')).toHaveText('1');
+    await expect(inspector.getByLabel('Key position').locator('option:checked')).toHaveText('2');
+    await expect(cellLabel).toHaveText(maskedCellLabel ?? '');
+    await expect(cellValue).toHaveText(maskedCellValue ?? '');
+  }
+});
+
+test('the attention tour opens the causal-mask example and explains where to inspect it', async ({ page }) => {
+  await page.goto('/');
+
+  const tour = page.getByRole('region', { name: 'First-visit tour' });
+  const tourTitle = tour.getByRole('heading', { level: 2 });
+  await expect(tourTitle).toHaveText('Start with a conversation');
+  await tour.getByRole('button', { name: 'Next' }).click();
+  await expect(tourTitle).toHaveText('Input becomes embeddings');
+  await tour.getByRole('button', { name: 'Next' }).click();
+  await expect(tourTitle).toHaveText('Attention reads the context');
+
+  const inspector = page.getByRole('region', { name: 'Trace inspector' });
+  await expect(tourTitle).toHaveText('Attention reads the context');
+  await expect(tour.locator('.first-visit-tour-copy')).toContainText(/future|later/i);
+  await expect(inspector.getByRole('button', { name: 'Layer 1' })).toHaveAttribute('aria-pressed', 'true');
+  const stage = inspector.getByLabel('Layer computation step');
+  await expect(stage).toHaveValue('normalized-attention');
+  await stage.selectOption('masked-scores');
+  await expect(inspector.getByTestId('layer-stage-explanation')).not.toBeEmpty();
+
+  await page.getByRole('radio', { name: 'Advanced' }).check();
+  await expect(tour.locator('.first-visit-tour-copy')).toContainText(/scaled|softmax|score/i);
+  await expect(inspector.getByTestId('layer-stage-explanation')).not.toBeEmpty();
 });

@@ -31,16 +31,16 @@ export const copy = Object.freeze({
         target: 'input-embedding',
         title: 'Input becomes embeddings',
         description: Object.freeze({
-          beginner: 'Follow a character to its token ID and learned embedding row.',
-          advanced: 'Inspect the token ID lookup and the learned vector added for each input character.',
+          beginner: 'Select a character in the context strip above. Its number, called a token ID, picks a learned list of numbers; its place picks another. The first two heatmap rows show these inputs, and the third adds them before layer 1.',
+          advanced: 'Select a context token and compare its learned 16-value token vector, 16-value position vector, and their element-wise sum, the input to layer 1.',
         }),
       }),
       Object.freeze({
         target: 'attention',
         title: 'Attention reads the context',
         description: Object.freeze({
-          beginner: 'Inspect how this layer compares the current character with earlier characters.',
-          advanced: 'Inspect how this layer compares query and key vectors to score available context positions.',
+          beginner: 'The highlighted station is Layer 1. Choose “Causal mask” in the Layer computation step selector, then choose a middle query position and a later key in the controls below the heatmap. The example shows why the model hides future characters: during training, looking ahead would give away the character it must predict.',
+          advanced: 'In the highlighted Layer 1 station, choose “Causal mask” in the Layer computation step selector. Select a head, query and future key in the controls below the heatmap, then trace the four q×k products, their sum, division by √4 and the mask to the displayed −∞ score and zero softmax weight. Layer 2 repeats the operation on Layer 1 output.',
         }),
       }),
       Object.freeze({

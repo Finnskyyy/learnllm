@@ -8,6 +8,7 @@ import { inspectorCopy } from './copy.js';
 import { SequenceStrip } from './SequenceStrip.js';
 import { DistributionSelection } from './DistributionSelection.js';
 import { StationNavigation, type StationName } from './StationNavigation.js';
+import { useLearningLevel } from '../learning-level.js';
 import './inspector.css';
 
 interface TraceInspectorProps {
@@ -120,6 +121,7 @@ export function TraceInspector({
   onReplayWithSettings,
   replayDisabled,
 }: TraceInspectorProps) {
+  const { level } = useLearningLevel();
   const [selectedStation, setSelectedStation] = useState<StationName>('Text');
   const [selectedPosition, setSelectedPosition] = useState(0);
   const tokenization = useMemo(() => tokenize(inputText), [inputText]);
@@ -145,6 +147,15 @@ export function TraceInspector({
   const selectedPrediction = prediction
     ? temperatureDistribution[prediction.selectedTokenId]
     : undefined;
+  const stationExplanation = selectedStation === 'Text'
+    ? inspectorCopy.inputStationExplanations.text[level]
+    : selectedStation === 'Tokens'
+      ? inspectorCopy.inputStationExplanations.tokens[level]
+      : selectedStation === 'Token IDs'
+        ? inspectorCopy.inputStationExplanations.tokenIds[level]
+        : selectedStation === 'Embeddings'
+          ? inspectorCopy.inputStationExplanations.embeddings[level]
+          : null;
 
   useEffect(() => {
     setSelectedPosition(0);
@@ -199,7 +210,7 @@ export function TraceInspector({
             <p>{inspectorCopy.tokenLookup(tokenId)}</p>
             <p>{inspectorCopy.positionLookup(position)}</p>
           </div>
-          <p className="embedding-selected-token">
+          <p className="embedding-selected-token" data-testid="embedding-selected-token">
             {inspectorCopy.selectedToken(visibleCharacter(character), tokenId, position)}
           </p>
           <EmbeddingHeatmap trace={trace} selectedPosition={position} />
@@ -208,11 +219,11 @@ export function TraceInspector({
     }
 
     if (selectedStation === 'Layer 1' && layerOne) {
-      return <LayerInspector key={selectedStation} layer={layerOne} selectedPosition={position} />;
+      return <LayerInspector key={selectedStation} layer={layerOne} layerNumber={1} selectedPosition={position} />;
     }
 
     if (selectedStation === 'Layer 2' && layerTwo) {
-      return <LayerInspector key={selectedStation} layer={layerTwo} selectedPosition={position} />;
+      return <LayerInspector key={selectedStation} layer={layerTwo} layerNumber={2} selectedPosition={position} />;
     }
 
     if (selectedStation === 'Logits') {
@@ -285,6 +296,11 @@ export function TraceInspector({
           <h3>{selectedStation}</h3>
           <span>{inspectorCopy.position(position)}</span>
         </div>
+        {stationExplanation && (
+          <p className="station-explanation" data-testid="station-explanation">
+            {stationExplanation}
+          </p>
+        )}
         {stationContent()}
       </div>
     </section>
