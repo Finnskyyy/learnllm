@@ -9,12 +9,25 @@
   },
   "scripts": {
     "pretrain": "node scripts/pretrain.mjs",
-    "test": "vitest run",
+    "pretrain:artifact": "node scripts/export-model.mjs",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run tests",
+    "test:browser": "pnpm build && playwright test",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "22.20.7",
+    "@types/react": "19.2.17",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "6.0.4",
     "typescript": "7.0.2",
     "vite": "8.1.5",
     "vitest": "4.1.10"
+  },
+  "dependencies": {
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
   }
 }
