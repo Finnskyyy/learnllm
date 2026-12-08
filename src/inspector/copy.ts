@@ -178,6 +178,32 @@ export const layerInspectorCopy = Object.freeze({
       ? 'Block 1 input is the context-length × 16 embedding matrix: each row is the token embedding plus its position embedding. The block produces another context-length × 16 matrix. Its attention sublayer reads these incoming rows; the residual path later adds the attention result back to them.'
       : 'Block 2 input is Layer 1’s context-length × 16 output matrix, not a fresh token lookup. It applies the same attention operations to those updated rows; its output becomes the input to the final normalization and next-character projection.';
   },
+  layerOutputDestination: (layer: 1 | 2, level: 'beginner' | 'advanced') => {
+    if (layer === 1) {
+      return level === 'beginner'
+        ? 'This block sends its updated 16-number row at every context position into Layer 2, where attention and the feed-forward network process it again.'
+        : 'Layer 1 emits a context-position × 16 matrix that is the input hidden state for Layer 2.';
+    }
+    return level === 'beginner'
+      ? 'This is the last block. Its updated rows go to final normalization, then the output projection turns the last position into scores for the next character.'
+      : 'Layer 2 emits the context-position × 16 hidden matrix. Final layer normalization and the output projection then produce next-character logits from the last context position.';
+  },
+  residualOperands: (
+    kind: 'attention' | 'feed-forward',
+    position: number,
+    dimension: number,
+    left: string,
+    right: string,
+    result: string,
+  ): ExplanationByLevel => kind === 'attention'
+    ? Object.freeze({
+      beginner: `At context position ${position}, dimension ${dimension}, the skip connection adds the block input ${left} to the attention projection ${right}, giving attention residual ${result}.`,
+      advanced: `At position i=${position}, feature j=${dimension}, attentionResidual[i,j] = blockInput[i,j] (${left}) + attentionProjection[i,j] (${right}) = ${result}.`,
+    })
+    : Object.freeze({
+      beginner: `At context position ${position}, dimension ${dimension}, the second skip connection adds the attention residual ${left} to the feed-forward projection ${right}, giving the block output ${result}.`,
+      advanced: `At position i=${position}, feature j=${dimension}, output[i,j] = attentionResidual[i,j] (${left}) + mlpProjection[i,j] (${right}) = ${result}.`,
+    }),
   selectedHeatmapCell: (label: string, value: string) =>
     `The highlighted heatmap cell is ${label} = ${value}.`,
   attentionArithmetic: Object.freeze({
@@ -318,42 +344,66 @@ export const layerInspectorCopy = Object.freeze({
     {
       id: 'attended-heads',
       label: 'Attended heads',
-      explanation: 'Each head uses its attention weights to form a weighted sum of the allowed value vectors.',
+      explanation: Object.freeze({
+        beginner: 'A value is the learned information a context position can contribute. Each position has attention weights—shares of focus—over the earlier positions it may read. For each of four heads, the model multiplies every allowed position’s four-number value by its share and adds those weighted values. This heatmap has one row per context position and 16 columns grouped as four numbers for each head. The four head results are joined and sent to the attention projection.',
+        advanced: 'For head h and query position i, the attended output is z[h,i] = Σⱼ a[h,i,j]v[h,j]: a[h,i,j] is the softmax weight on key position j and v[h,j] is that position’s four-component value vector. The sum is across key positions. The heatmap rows are context positions and its 16 columns concatenate four width-4 head outputs. Concatenated rows feed the learned output projection W_Oz + b_O.',
+      }),
     },
     {
       id: 'attention-projection',
       label: 'Attention projection',
-      explanation: 'The model concatenates the four attended heads and projects them back to the model width.',
+      explanation: Object.freeze({
+        beginner: 'The four attended heads are joined into one 16-number row for each context position. A learned projection makes weighted sums of those numbers and adds a learned offset, combining what the heads found into one representation. The heatmap has 16 output dimensions per position. This result is added to the representation that entered the block.',
+        advanced: 'For each context-position row, concatenate the four attended head vectors into zᵢ ∈ R^16, then apply the learned affine projection yᵢ = W_Ozᵢ + b_O, where W_O is 16 × 16 and b_O has 16 values. Heatmap rows are positions and columns are output dimensions. This projected attention is added to the block input in the residual step.',
+      }),
     },
     {
       id: 'attention-residual',
       label: 'Attention residual',
-      explanation: 'The attention projection is added to the representation that entered this transformer block.',
+      explanation: Object.freeze({
+        beginner: 'A residual, or skip connection, keeps the block’s incoming representation and adds the new information from attention. Each context-position row has 16 dimensions, and each output number combines the same position and dimension from both inputs. The selected-cell equation below shows both live values and their sum. That updated row goes to feed-forward normalization.',
+        advanced: 'The attention residual is the element-wise sum rᵢ = xᵢ + W_Ozᵢ + b_O, where xᵢ is the block input row and W_Ozᵢ + b_O is its projected attention result. Both operands and r are context length × 16. The selected-cell equation below identifies the exact position, dimension, operands, and sum. r is input to the feed-forward layer normalization.',
+      }),
     },
     {
       id: 'normalized-mlp',
       label: 'Feed-forward normalization',
-      explanation: 'A second layer normalization prepares the post-attention residual for the feed-forward network.',
+      explanation: Object.freeze({
+        beginner: 'The attention residual is the 16-number row after the attention result was added to the block input. A feed-forward network is another learned part of the block that processes each position’s numbers on their own. Layer normalization adjusts this row using its average and spread, then learned scale and offset, helping the network work with numbers on a steady scale. The rows still represent context positions and the columns are dimensions. These normalized numbers enter the feed-forward network.',
+        advanced: 'For each attention-residual row rᵢ ∈ R^16, the second layer norm computes μᵢ and σᵢ², then applies (rᵢ−μᵢ)/√(σᵢ²+10⁻⁵) elementwise, followed by learned γ and β. The normalized context-position × 16 row nᵢ becomes input to the first feed-forward affine layer W₁nᵢ + b₁.',
+      }),
     },
     {
       id: 'mlp-pre-activation',
       label: 'Feed-forward before ReLU',
-      explanation: 'The first feed-forward projection expands the normalized representation to 64 values.',
+      explanation: Object.freeze({
+        beginner: 'The feed-forward network is a learned set of calculations applied to each position separately. It takes the normalized 16-number row and expands it into 64 combinations, each made with learned weights and an offset. This wider hidden layer lets the network detect different patterns in the position’s representation. The heatmap rows are context positions and its columns are the 64 feed-forward units. A gate called ReLU next decides which values continue: positive numbers pass through and negative ones become zero.',
+        advanced: 'The first feed-forward affine layer computes uᵢ = W₁nᵢ + b₁, mapping the normalized 16-feature row nᵢ to 64 units (W₁ is 64 × 16 and b₁ has 64 values). Heatmap axes are context position × feed-forward unit. ReLU next maps each pre-activation value to max(0,uᵢ,k).',
+      }),
     },
     {
       id: 'mlp-activation',
       label: 'Feed-forward after ReLU',
-      explanation: 'ReLU keeps positive feed-forward values and changes negative values to zero.',
+      explanation: Object.freeze({
+        beginner: 'ReLU (rectified linear unit) is a simple gate applied to each of the 64 numbers from the feed-forward expansion: it keeps a positive number and changes a negative number to zero. This lets the network pass some learned patterns forward while turning others off for this position. The context-position × feed-forward-unit heatmap lets you compare the same units before and after the gate. The activated row goes to the projection back to 16 dimensions.',
+        advanced: 'Let uᵢ,k be the pre-activation value produced by the first feed-forward projection for position i and unit k. ReLU applies elementwise: aᵢ,k = max(0,uᵢ,k) for each of the 64 units. Its heatmap has context-position × unit axes; negative pre-activations become exactly zero while positive values are unchanged. The activated matrix a feeds the second projection W₂aᵢ + b₂.',
+      }),
     },
     {
       id: 'mlp-projection',
       label: 'Feed-forward projection',
-      explanation: 'The second feed-forward projection maps the 64 activated values back to the model width.',
+      explanation: Object.freeze({
+        beginner: 'ReLU has made the 64 expanded numbers for each context position pass through or become zero. The feed-forward projection combines them into a 16-number update using learned weights and an offset, returning to the model’s usual width. The heatmap columns are the 16 dimensions of this update. The block adds it to the attention residual next.',
+        advanced: 'For each position, the activated row aᵢ ∈ R^64 is mapped by the second affine layer mᵢ = W₂aᵢ + b₂ back to 16 model features (W₂ is 16 × 64 and b₂ has 16 values). Heatmap axes are context position × model dimension. Its output is added elementwise to the attention residual.',
+      }),
     },
     {
       id: 'layer-output',
       label: 'Layer output',
-      explanation: 'The feed-forward projection is added to the attention residual to produce this block output.',
+      explanation: Object.freeze({
+        beginner: 'The final residual addition is a skip connection: one input is the attention residual (the block input plus its attention update), and the other is the feed-forward update. It adds their numbers dimension by dimension at every context position. The selected-cell equation below shows both live values and their sum. The result is this block’s output.',
+        advanced: 'The block output is the element-wise residual sum yᵢ = rᵢ + mᵢ, where rᵢ is the attention residual and mᵢ is the feed-forward projection. Both matrices and y have shape context length × 16. The selected-cell equation below exposes both operands and the resulting output value.',
+      }),
     },
   ] as const),
 });

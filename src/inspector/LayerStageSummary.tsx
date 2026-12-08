@@ -7,6 +7,8 @@ interface LayerStageSummaryProps {
   selectedCellLabel: string;
   selectedCellValue: string;
   attentionDetail?: ExplanationByLevel;
+  residualOperands?: ExplanationByLevel;
+  destination?: ExplanationByLevel;
 }
 
 export function LayerStageSummary({
@@ -15,11 +17,11 @@ export function LayerStageSummary({
   selectedCellLabel,
   selectedCellValue,
   attentionDetail,
+  residualOperands,
+  destination,
 }: LayerStageSummaryProps) {
   const { level } = useLearningLevel();
-  const explanation = typeof stage.explanation === 'string'
-    ? stage.explanation
-    : stage.explanation[level];
+  const explanation = stage.explanation[level];
 
   return (
     <div className="layer-stage-summary">
@@ -28,6 +30,8 @@ export function LayerStageSummary({
         {layerInspectorCopy.blockIntroduction(layerNumber, level)}
       </p>
       <p data-testid="layer-stage-explanation">{explanation}</p>
+      {residualOperands && <p data-testid="layer-stage-operands">{residualOperands[level]}</p>}
+      {destination && <p data-testid="layer-stage-destination">{destination[level]}</p>}
       <p className="layer-stage-cell-context" data-testid="layer-stage-cell-context">
         {layerInspectorCopy.selectedHeatmapCell(selectedCellLabel, selectedCellValue)}
       </p>

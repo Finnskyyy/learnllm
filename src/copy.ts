@@ -39,8 +39,8 @@ export const copy = Object.freeze({
         target: 'attention',
         title: 'Attention reads the context',
         description: Object.freeze({
-          beginner: 'The highlighted station is Layer 1. Choose “Causal mask” in the Layer computation step selector, then choose a middle query position and a later key in the controls below the heatmap. The example shows why the model hides future characters: during training, looking ahead would give away the character it must predict.',
-          advanced: 'In the highlighted Layer 1 station, choose “Causal mask” in the Layer computation step selector. Select a head, query and future key in the controls below the heatmap, then trace the four q×k products, their sum, division by √4 and the mask to the displayed −∞ score and zero softmax weight. Layer 2 repeats the operation on Layer 1 output.',
+          beginner: 'The highlighted station is Layer 1. Choose “Causal mask” in the Layer computation step selector, then choose a middle query position and a later key in the controls below the heatmap. The example shows why the model hides future characters: during training, looking ahead would give away the character it must predict. Then choose “Attended heads” to follow how attention weights combine value numbers. Continue through the projection, residual additions and feed-forward steps: Layer 1 sends its updated rows to Layer 2, whose output goes to final normalization and next-character scores.',
+          advanced: 'In the highlighted Layer 1 station, choose “Causal mask” in the Layer computation step selector. Select a head, query and future key in the controls below the heatmap, then trace the four q×k products, their sum, division by √4 and the mask to the displayed −∞ score and zero softmax weight. Then choose “Attended heads” to inspect zᵢ = Σⱼ aᵢⱼvⱼ, follow W_Ozᵢ + b_O into the attention residual, and trace the 16→64→16 feed-forward path into its residual output. Layer 1 sends its context-length × 16 output matrix to Layer 2; Layer 2 sends its output to final normalization and the next-character projection.',
         }),
       }),
       Object.freeze({
