@@ -4,9 +4,11 @@ import {
   generate,
   MODEL_DIMENSIONS,
   type GenerationStep,
+  type TransformerModel,
 } from './model.js';
 import { copy } from './copy.js';
 import { loadPretrainedModel } from './pretrained.js';
+import { SlowMotionTraining } from './SlowMotionTraining.js';
 import { decode, tokenize } from './tokenizer.js';
 import { TRAINING_EXCHANGES } from './training.js';
 
@@ -26,21 +28,24 @@ interface PendingReply {
   turnIndex: number;
 }
 
-const model = loadPretrainedModel();
+const pretrainedModel = loadPretrainedModel();
 const MAX_REPLY_TOKENS = 64;
-const example = TRAINING_EXCHANGES[0]!;
-const exampleTokenization = tokenize(`user: ${example.user}\nbot: `);
-const exampleGeneration = generate(model, exampleTokenization.tokenIds);
-const initialTurn: ChatTurn = {
-  prompt: example.user,
-  reply: exampleGeneration.generatedText.replace(/\n$/, ''),
-  known: true,
-  discardedCharacters: exampleTokenization.discardedCharacters,
-  ended: exampleGeneration.stoppedOnNewline,
-  replyLimitReached: !exampleGeneration.stoppedOnNewline
-    && exampleGeneration.generatedTokenIds.length >= MAX_REPLY_TOKENS,
-  prediction: exampleGeneration.steps[0] ?? null,
-};
+
+function createInitialTurn(model: TransformerModel): ChatTurn {
+  const example = TRAINING_EXCHANGES[0]!;
+  const tokenization = tokenize(`user: ${example.user}\nbot: `);
+  const generation = generate(model, tokenization.tokenIds);
+  return {
+    prompt: example.user,
+    reply: generation.generatedText.replace(/\n$/, ''),
+    known: true,
+    discardedCharacters: tokenization.discardedCharacters,
+    ended: generation.stoppedOnNewline,
+    replyLimitReached: !generation.stoppedOnNewline
+      && generation.generatedTokenIds.length >= MAX_REPLY_TOKENS,
+    prediction: generation.steps[0] ?? null,
+  };
+}
 
 function predictionCharacter(character: string): string {
   if (character === '\n') return copy.newlineLabel;
@@ -54,8 +59,18 @@ function formatProbability(probability: number): string {
 
 export function App() {
   const [draft, setDraft] = useState('');
-  const [turns, setTurns] = useState<ChatTurn[]>([initialTurn]);
+  const [activeModel, setActiveModel] = useState(pretrainedModel);
+  const [activeModelDescription, setActiveModelDescription] = useState('shipped pretrained model');
+  const [turns, setTurns] = useState<ChatTurn[]>(() => [createInitialTurn(pretrainedModel)]);
   const [pendingReply, setPendingReply] = useState<PendingReply | null>(null);
+
+  function replaceActiveModel(model: TransformerModel, description: string) {
+    setActiveModel(model);
+    setActiveModelDescription(description);
+    setTurns([createInitialTurn(model)]);
+    setPendingReply(null);
+    setDraft('');
+  }
 
   function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -103,7 +118,7 @@ export function App() {
     if (!pendingReply) return;
 
     const result = generate(
-      model,
+      activeModel,
       [...pendingReply.promptTokenIds, ...pendingReply.generatedTokenIds],
       { maxNewTokens: 1 },
     );
@@ -280,7 +295,7 @@ export function App() {
 
             <div className="model-stats" aria-label={copy.modelDetails}>
               <div className="model-stat">
-                <span className="stat-value">{countParameters(model).toLocaleString('en-US')}</span>
+                <span className="stat-value">{countParameters(activeModel).toLocaleString('en-US')}</span>
                 <span className="stat-label">{copy.parameterLabel}</span>
               </div>
               <div className="model-stat">
@@ -294,6 +309,11 @@ export function App() {
             </div>
           </aside>
         </div>
+
+        <SlowMotionTraining
+          activeModelDescription={activeModelDescription}
+          onModelChange={replaceActiveModel}
+        />
       </main>
     </div>
   );

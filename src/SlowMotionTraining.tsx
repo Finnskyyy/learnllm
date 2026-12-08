@@ -1,0 +1,243 @@
+import { useMemo, useState } from 'react';
+import { copy } from './copy.js';
+import { createModel, forward, MODEL_DIMENSIONS, type TransformerModel } from './model.js';
+import {
+  applySgdUpdate,
+  computeLossAndGradients,
+  TRAINING_EXCHANGES,
+} from './training.js';
+import { decode, tokenize, VOCABULARY } from './tokenizer.js';
+
+const SEED = 1337;
+const LEARNING_RATE = 0.01;
+const EXAMPLE = TRAINING_EXCHANGES[0]!;
+const PROMPT = tokenize(`user: ${EXAMPLE.user}\nbot: `).tokenIds;
+const EXAMPLE_SEQUENCE = tokenize(`user: ${EXAMPLE.user}\nbot: ${EXAMPLE.bot}\n`).tokenIds;
+const EXAMPLE_TARGET = tokenize(EXAMPLE.bot).tokenIds[0]!;
+
+interface SlowMotionTrainingProps {
+  activeModelDescription: string;
+  onModelChange: (model: TransformerModel, description: string) => void;
+}
+
+function bestPrediction(model: TransformerModel) {
+  return forward(model, PROMPT).nextCharacterDistribution.reduce((best, prediction) => (
+    prediction.probability > best.probability ? prediction : best
+  ));
+}
+
+function displayCharacter(character: string): string {
+  if (character === '\n') return '↵ newline';
+  if (character === ' ') return 'space';
+  return character;
+}
+
+function formatNumber(value: number): string {
+  return value.toFixed(12);
+}
+
+function strongestOutputWeight(gradients: Float64Array): number {
+  let selectedIndex = 0;
+  for (let index = 1; index < gradients.length; index += 1) {
+    if (Math.abs(gradients[index]!) > Math.abs(gradients[selectedIndex]!)) {
+      selectedIndex = index;
+    }
+  }
+  return selectedIndex;
+}
+
+export function SlowMotionTraining({
+  activeModelDescription,
+  onModelChange,
+}: SlowMotionTrainingProps) {
+  // Keep the inspectable random version separate from the shipped chat model.
+  const [seededModel, setSeededModel] = useState(() => createModel(SEED));
+  const [phase, setPhase] = useState(0);
+  const [updatedModel, setUpdatedModel] = useState<TransformerModel | null>(null);
+  const [selectedWeightIndex, setSelectedWeightIndex] = useState<number | null>(null);
+
+  const trainingModel = seededModel;
+
+  const lossAndGradients = useMemo(
+    () => trainingModel ? computeLossAndGradients(trainingModel, [EXAMPLE_SEQUENCE]) : null,
+    [trainingModel],
+  );
+  const defaultWeightIndex = useMemo(
+    () => lossAndGradients
+      ? strongestOutputWeight(lossAndGradients.gradients.output.weight.data)
+      : 0,
+    [lossAndGradients],
+  );
+  const weightIndex = selectedWeightIndex ?? defaultWeightIndex;
+  const outputRow = Math.floor(weightIndex / MODEL_DIMENSIONS.width);
+  const hiddenComponent = weightIndex % MODEL_DIMENSIONS.width;
+  const selectedCharacter = VOCABULARY[outputRow]!;
+  const selectedGradient = lossAndGradients?.gradients.output.weight.data[weightIndex] ?? 0;
+  const weightBefore = trainingModel?.parameters.output.weight.data[weightIndex] ?? 0;
+  const weightAfter = weightBefore - LEARNING_RATE * selectedGradient;
+  const updatedWeight = updatedModel?.parameters.output.weight.data[weightIndex] ?? weightAfter;
+  const prediction = trainingModel ? bestPrediction(trainingModel) : null;
+  const newPrediction = updatedModel ? bestPrediction(updatedModel) : null;
+
+  function resetToSeed() {
+    // A fresh object keeps the before and after model versions independent for replay.
+    const resetModel = createModel(SEED);
+    setSeededModel(resetModel);
+    setUpdatedModel(null);
+    setSelectedWeightIndex(null);
+    setPhase(0);
+    onModelChange(resetModel, 'seeded random · seed 1337');
+  }
+
+  function selectPhase(nextPhase: number) {
+    if ((nextPhase === 3 || nextPhase === 4) && !updatedModel && trainingModel && lossAndGradients) {
+      const nextModel = applySgdUpdate(
+        trainingModel,
+        lossAndGradients.gradients,
+        LEARNING_RATE,
+      );
+      setUpdatedModel(nextModel);
+      onModelChange(nextModel, 'seeded random · 1 SGD update');
+    }
+    setPhase(nextPhase);
+  }
+
+  function selectOutputCharacter(row: number) {
+    setSelectedWeightIndex(row * MODEL_DIMENSIONS.width + hiddenComponent);
+  }
+
+  function selectHiddenComponent(component: number) {
+    setSelectedWeightIndex(outputRow * MODEL_DIMENSIONS.width + component);
+  }
+
+  return (
+    <section
+      className="slow-motion-training"
+      aria-labelledby="slow-motion-title"
+    >
+      <div className="slow-motion-header">
+        <div>
+          <p className="slow-motion-eyebrow">Training, one step at a time</p>
+          <h2 id="slow-motion-title">{copy.slowMotion.title}</h2>
+          <p className="slow-motion-description">{copy.slowMotion.description}</p>
+        </div>
+        <button className="slow-motion-reset" type="button" onClick={resetToSeed}>
+          {copy.slowMotion.reset}
+        </button>
+      </div>
+
+      <p className="slow-motion-model-status" role="status">
+        {copy.slowMotion.modelStatus(activeModelDescription)}
+      </p>
+
+      <nav className="slow-motion-phases" aria-label="Training phases">
+        {copy.slowMotion.phases.map((label, index) => (
+          <button
+            className={phase === index ? 'is-selected' : ''}
+            key={label}
+            type="button"
+            aria-label={label}
+            aria-pressed={phase === index}
+            onClick={() => selectPhase(index)}
+          >
+            <span className="slow-motion-phase-number">{index + 1}</span>
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      <div className="slow-motion-phase-content" aria-live="polite">
+        {phase === 0 && (
+          <div>
+            <h3>{copy.slowMotion.phases[0]}</h3>
+            <p className="slow-motion-context"><span>Context</span><code>{copy.slowMotion.exampleContext}</code></p>
+            <dl className="slow-motion-values">
+              <div><dt>Model prediction</dt><dd>{prediction ? displayCharacter(prediction.character) : '—'}</dd></div>
+              <div><dt>Training target</dt><dd>{displayCharacter(decode([EXAMPLE_TARGET]))}</dd></div>
+              <div><dt>Probability</dt><dd>{prediction ? `${(prediction.probability * 100).toFixed(2)}%` : '—'}</dd></div>
+            </dl>
+          </div>
+        )}
+
+        {phase === 1 && (
+          <div>
+            <h3>{copy.slowMotion.phases[1]}</h3>
+            <p>{copy.slowMotion.lossDetail}</p>
+            <p className="slow-motion-target-count">
+              Averaged over {EXAMPLE_SEQUENCE.length - 1} shifted next-character targets in this exchange.
+            </p>
+            <output className="slow-motion-number" aria-label="Example loss">
+              Cross-entropy: {lossAndGradients ? formatNumber(lossAndGradients.loss) : '—'}
+            </output>
+          </div>
+        )}
+
+        {phase === 2 && (
+          <div>
+            <h3>{copy.slowMotion.phases[2]}</h3>
+            <p>{copy.slowMotion.gradientDetail}</p>
+            <output className="slow-motion-number" aria-label="Selected weight gradient">
+              ∂L/∂w for output.weight[{displayCharacter(selectedCharacter)}, {hiddenComponent}]:
+              {' '}{formatNumber(selectedGradient)}
+            </output>
+          </div>
+        )}
+
+        {phase === 3 && (
+          <div>
+            <h3>Actual SGD update</h3>
+            <p>SGD changes every parameter using the same loss gradient. Select one output weight to check its arithmetic.</p>
+            <div className="slow-motion-weight-controls">
+              <label>
+                <span>{copy.slowMotion.weightCharacter}</span>
+                <select
+                  aria-label={copy.slowMotion.weightCharacter}
+                  value={outputRow}
+                  onChange={(event) => selectOutputCharacter(Number(event.currentTarget.value))}
+                >
+                  {VOCABULARY.map((character, row) => (
+                    <option key={`${row}-${character}`} value={row}>{displayCharacter(character)}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>{copy.slowMotion.hiddenComponent}</span>
+                <select
+                  aria-label={copy.slowMotion.hiddenComponent}
+                  value={hiddenComponent}
+                  onChange={(event) => selectHiddenComponent(Number(event.currentTarget.value))}
+                >
+                  {Array.from({ length: MODEL_DIMENSIONS.width }, (_, component) => (
+                    <option key={component} value={component}>{component}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="slow-motion-equation">
+              <span>old weight − learning rate × gradient = new weight</span>
+              <output aria-label="Weight update arithmetic">
+                {formatNumber(weightBefore)} − {formatNumber(LEARNING_RATE)} × {formatNumber(selectedGradient)}
+                {' = '}{formatNumber(updatedWeight)}
+              </output>
+              <span>Value read from the updated model</span>
+              <output aria-label="Selected weight in updated model">{formatNumber(updatedWeight)}</output>
+            </div>
+          </div>
+        )}
+
+        {phase === 4 && (
+          <div>
+            <h3>{copy.slowMotion.phases[4]}</h3>
+            <p>{copy.slowMotion.updatedPrediction}</p>
+            <output className="slow-motion-prediction" aria-label="Updated prediction">
+              {newPrediction ? displayCharacter(newPrediction.character) : '—'}
+            </output>
+            <p className="slow-motion-probability">
+              {newPrediction ? `Probability: ${(newPrediction.probability * 100).toFixed(2)}%` : '—'}
+            </p>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
