@@ -10,6 +10,7 @@ import { loadPretrainedModel } from './pretrained.js';
 import { decode, tokenize, type Tokenization } from './tokenizer.js';
 import { TRAINING_EXCHANGES } from './training.js';
 import { TraceInspector } from './inspector/TraceInspector.js';
+import { TokenizersComparison } from './TokenizersComparison.js';
 
 interface ChatTurn {
   prompt: string;
@@ -308,13 +309,13 @@ export function App() {
             </div>
           </aside>
         </div>
-
         <TraceInspector
           contextTokenIds={selectedTurn.prediction?.contextTokenIds ?? selectedTurn.tokenization.tokenIds}
           inputText={selectedTurn.tokenization.originalText}
           model={model}
           prediction={selectedTurn.prediction}
         />
+        <TokenizersComparison />
       </main>
     </div>
   );
