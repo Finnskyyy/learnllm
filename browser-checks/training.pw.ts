@@ -68,3 +68,90 @@ test('slow motion training explains one real SGD update and preserves earlier ch
   await expect(page.getByRole('article', { name: 'bot message' }).first()
     .getByRole('paragraph').first()).toHaveText('hi!');
 });
+
+test('slow motion tour and all five training phases explain the selected level without changing training state', async ({ page }) => {
+  await page.goto('/');
+
+  const tour = page.getByRole('region', { name: 'First-visit tour' });
+  for (let step = 0; step < 4; step += 1) {
+    await tour.getByRole('button', { name: 'Next' }).click();
+  }
+  await expect(tour.getByRole('heading', { name: 'Watch one weight learn' })).toBeVisible();
+  const tourDescription = tour.locator('.first-visit-tour-copy p').last();
+  await expect(tourDescription).toContainText('expected “h”');
+  await page.getByRole('radio', { name: 'Advanced' }).check();
+  await expect(tourDescription).toContainText('mean loss over 20 shifted targets');
+  await page.getByRole('radio', { name: 'Beginner' }).check();
+  await expect(tourDescription).toContainText('expected “h”');
+  await tour.getByRole('button', { name: 'Dismiss tour' }).click();
+
+  const training = page.getByRole('region', { name: 'Watch one weight learn' });
+  const explanation = training.getByText(/The starting model reads/, { exact: false });
+  await expect(explanation).toBeVisible();
+  await training.getByRole('button', { name: 'Reset to seed 1337' }).click();
+
+  const phaseCopy = [
+    ['Prediction', /most likely next character/],
+    ['Loss', /Cross-entropy is a penalty/],
+    ['Backward pass', /a signed sensitivity/],
+    ['SGD update', /0\.01 sets the size/],
+    ['New prediction', /same context “user: hello \/ bot:” again/],
+  ] as const;
+  const advancedCopy = [
+    ['Prediction', /34 logits/],
+    ['Loss', /mean negative log probability/],
+    ['Backward pass', /Differentiate the scalar mean loss/],
+    ['SGD update', /w_new = w_old − 0\.01 × ∂L\/∂w/],
+    ['New prediction', /same prompt/],
+  ] as const;
+
+  for (let index = 0; index < phaseCopy.length; index += 1) {
+    const [phase, beginnerText] = phaseCopy[index]!;
+    await training.getByRole('button', { name: phase, exact: true }).click();
+    await expect(training.getByRole('button', { name: phase, exact: true }))
+      .toHaveAttribute('aria-pressed', 'true');
+    await expect(training.getByText(beginnerText)).toBeVisible();
+    if (phase === 'Backward pass') {
+      await expect(training.getByText(/Stochastic gradient descent \(SGD\)/)).toBeVisible();
+    }
+    if (phase === 'SGD update') {
+      await expect(training.getByText(/SGD \(stochastic gradient descent\)/)).toBeVisible();
+    }
+    if (phase === 'New prediction') {
+      await expect(training.getByText(/stochastic gradient descent \(SGD\) step/)).toBeVisible();
+    }
+
+    if (phase === 'SGD update') {
+      await training.getByLabel('Output character').selectOption({ label: 'h' });
+      await training.getByLabel('Hidden component').selectOption('0');
+    }
+
+    const weightArithmetic = phase === 'SGD update'
+      ? await training.getByLabel('Weight update arithmetic').textContent()
+      : null;
+    const chatModelStatus = await training.getByRole('status').first().textContent();
+    const selectedCharacter = phase === 'SGD update'
+      ? await training.getByLabel('Output character').inputValue()
+      : null;
+    const selectedComponent = phase === 'SGD update'
+      ? await training.getByLabel('Hidden component').inputValue()
+      : null;
+
+    await page.getByRole('radio', { name: 'Advanced' }).check();
+    await expect(training.getByRole('button', { name: phase, exact: true }))
+      .toHaveAttribute('aria-pressed', 'true');
+    await expect(training.getByText(advancedCopy[index]![1])).toBeVisible();
+    await page.getByRole('radio', { name: 'Beginner' }).check();
+    await expect(training.getByText(beginnerText)).toBeVisible();
+
+    if (phase === 'SGD update') {
+      await expect(training.getByLabel('Weight update arithmetic')).toHaveText(weightArithmetic ?? '');
+      await expect(training.getByLabel('Output character')).toHaveValue(selectedCharacter ?? '');
+      await expect(training.getByLabel('Hidden component')).toHaveValue(selectedComponent ?? '');
+      await expect(training.getByRole('status').first())
+        .toHaveText(chatModelStatus ?? '');
+    }
+  }
+
+  await expect(training.getByLabel('Updated prediction')).not.toHaveText('—');
+});
