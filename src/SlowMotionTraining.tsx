@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { copy } from './copy.js';
+import { useLearningLevel } from './learning-level.js';
 import { createModel, forward, MODEL_DIMENSIONS, type TransformerModel } from './model.js';
 import {
   applySgdUpdate,
@@ -52,6 +53,7 @@ export function SlowMotionTraining({
   activeModelDescription,
   onModelChange,
 }: SlowMotionTrainingProps) {
+  const { level } = useLearningLevel();
   const [trainingModel, setTrainingModel] = useState(activeModel);
   const [trainingModelDescription, setTrainingModelDescription] = useState(activeModelDescription);
   const [hasReset, setHasReset] = useState(false);
@@ -162,6 +164,7 @@ export function SlowMotionTraining({
         {phase === 0 && (
           <div>
             <h3>{copy.slowMotion.phases[0]}</h3>
+            <p className="slow-motion-phase-explanation">{copy.slowMotion.phaseExplanations[phase]![level]}</p>
             <p className="slow-motion-context"><span>{copy.slowMotion.contextLabel}</span><code>{copy.slowMotion.exampleContext}</code></p>
             <dl className="slow-motion-values">
               <div><dt>{copy.slowMotion.predictionLabel}</dt><dd>{prediction ? displayCharacter(prediction.character) : '—'}</dd></div>
@@ -174,7 +177,7 @@ export function SlowMotionTraining({
         {phase === 1 && (
           <div>
             <h3>{copy.slowMotion.phases[1]}</h3>
-            <p>{copy.slowMotion.lossDetail}</p>
+            <p className="slow-motion-phase-explanation">{copy.slowMotion.phaseExplanations[phase]![level]}</p>
             <p className="slow-motion-sequence">
               <code>{decode(EXAMPLE_SEQUENCE).replace(/\n/g, ' ↵ ')}</code>
             </p>
@@ -190,7 +193,7 @@ export function SlowMotionTraining({
         {phase === 2 && (
           <div>
             <h3>{copy.slowMotion.phases[2]}</h3>
-            <p>{copy.slowMotion.gradientDetail}</p>
+            <p className="slow-motion-phase-explanation">{copy.slowMotion.phaseExplanations[phase]![level]}</p>
             <output className="slow-motion-number" aria-label={copy.slowMotion.selectedGradientLabel}>
               {copy.slowMotion.gradientFormula(displayCharacter(selectedCharacter), hiddenComponent)}
               {' '}{formatNumber(selectedGradient)}
@@ -201,7 +204,7 @@ export function SlowMotionTraining({
         {phase === 3 && (
           <div>
             <h3>{copy.slowMotion.updateTitle}</h3>
-            <p>{copy.slowMotion.updateDetail}</p>
+            <p className="slow-motion-phase-explanation">{copy.slowMotion.phaseExplanations[phase]![level]}</p>
             <div className="slow-motion-weight-controls">
               <label>
                 <span>{copy.slowMotion.weightCharacter}</span>
@@ -243,6 +246,7 @@ export function SlowMotionTraining({
         {phase === 4 && (
           <div>
             <h3>{copy.slowMotion.phases[4]}</h3>
+            <p className="slow-motion-phase-explanation">{copy.slowMotion.phaseExplanations[phase]![level]}</p>
             <p>{copy.slowMotion.updatedPrediction}</p>
             <output className="slow-motion-prediction" aria-label={copy.slowMotion.updatedPredictionLabel}>
               {newPrediction ? displayCharacter(newPrediction.character) : '—'}
