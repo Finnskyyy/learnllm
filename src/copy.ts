@@ -63,8 +63,8 @@ export const copy = Object.freeze({
         target: 'worker',
         title: 'Train with the worker',
         description: Object.freeze({
-          beginner: 'Run training in the background, watch how its error changes, and stop whenever you like.',
-          advanced: 'Run background Adam updates and compare loss, gradient, and parameter snapshots.',
+          beginner: 'Adam (adaptive moment estimation) adjusts the model in the background. Step 0 is the unchanged starting model; later snapshots save progress every 20 updates and when training stops or finishes. Read the explanations beside each result to compare its error, weight signals, actual changes, and attention on the same input.',
+          advanced: 'The worker records the active model at Step 0, then saves model, loss, and gradient values every 20 updates and when training stops or finishes. Select an earlier snapshot to compare its mean loss, per-weight derivatives, largest changes from the start, and layer 1 head 1 attention on a fixed input; the explanations beside the results show each baseline.',
         }),
       }),
       Object.freeze({
