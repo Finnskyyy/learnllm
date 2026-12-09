@@ -9,6 +9,8 @@ interface LayerStageSummaryProps {
   attentionDetail?: ExplanationByLevel;
   residualOperands?: ExplanationByLevel;
   destination?: ExplanationByLevel;
+  question?: string;
+  stageExample?: string;
 }
 
 export function LayerStageSummary({
@@ -19,6 +21,8 @@ export function LayerStageSummary({
   attentionDetail,
   residualOperands,
   destination,
+  question,
+  stageExample,
 }: LayerStageSummaryProps) {
   const { level } = useLearningLevel();
   const explanation = stage.explanation[level];
@@ -29,7 +33,9 @@ export function LayerStageSummary({
       <p className="layer-block-introduction" data-testid="layer-block-introduction">
         {layerInspectorCopy.blockIntroduction(layerNumber, level)}
       </p>
+      {level === 'beginner' && question && <p data-testid="layer-stage-question">{question}</p>}
       <p data-testid="layer-stage-explanation">{explanation}</p>
+      {level === 'beginner' && stageExample && <p data-testid="layer-stage-example">{stageExample}</p>}
       {residualOperands && <p data-testid="layer-stage-operands">{residualOperands[level]}</p>}
       {destination && <p data-testid="layer-stage-destination">{destination[level]}</p>}
       <p className="layer-stage-cell-context" data-testid="layer-stage-cell-context">
