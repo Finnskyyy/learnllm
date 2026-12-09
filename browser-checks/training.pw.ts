@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, openStationTour, test } from './fixtures.js';
 
 test('slow motion training explains one real SGD update and preserves earlier chat turns', async ({ page }) => {
   await page.goto('/');
@@ -72,17 +72,17 @@ test('slow motion training explains one real SGD update and preserves earlier ch
 test('slow motion tour and all five training phases explain the selected level without changing training state', async ({ page }) => {
   await page.goto('/');
 
-  const tour = page.getByRole('region', { name: 'First-visit tour' });
+  const tour = await openStationTour(page);
   for (let step = 0; step < 4; step += 1) {
     await tour.getByRole('button', { name: 'Next' }).click();
   }
   await expect(tour.getByRole('heading', { name: 'Watch one weight learn' })).toBeVisible();
   const tourDescription = tour.locator('.first-visit-tour-copy p').last();
-  await expect(tourDescription).toContainText('expected “h”');
+  await expect(tourDescription).toContainText('known next character');
   await page.getByRole('radio', { name: 'Advanced' }).check();
   await expect(tourDescription).toContainText('mean loss over 20 shifted targets');
   await page.getByRole('radio', { name: 'Beginner' }).check();
-  await expect(tourDescription).toContainText('expected “h”');
+  await expect(tourDescription).toContainText('known next character');
   await tour.getByRole('button', { name: 'Dismiss tour' }).click();
 
   const training = page.getByRole('region', { name: 'Watch one weight learn' });

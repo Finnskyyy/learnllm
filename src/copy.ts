@@ -20,12 +20,85 @@ export const copy = Object.freeze({
     next: 'Next',
     dismiss: 'Dismiss tour',
     finish: 'Finish tour',
-    steps: Object.freeze([
+    readAgain: 'Read the introduction',
+    tryMessage: 'Try the same message in chat',
+    resumeExample: 'Resume the same chat example',
+    continueStations: 'Continue to station tour',
+    waitingForCurrentReply: 'A reply is already in progress below. Choose “Next character” there until it finishes. Then return here to try “Hi hi!”.',
+    exampleInput: 'Hi hi!',
+    example: Object.freeze({
+      normalized: 'hi hi!',
+      pieces: Object.freeze([
+        Object.freeze({ text: 'h', id: 7 }),
+        Object.freeze({ text: 'i', id: 8 }),
+        Object.freeze({ text: ' ', id: 26 }),
+        Object.freeze({ text: 'h', id: 7 }),
+        Object.freeze({ text: 'i', id: 8 }),
+        Object.freeze({ text: '!', id: 29 }),
+      ]),
+      idSequence: '7, 8, 26, 7, 8, 29',
+      decoded: 'hi hi!',
+      alternatePieces: Object.freeze(['hi', ' hi!']),
+    }),
+    introductionSteps: Object.freeze([
+      Object.freeze({
+        title: 'What does a language model learn?',
+        example: null,
+        description: Object.freeze({
+          beginner: 'I type a message and a reply appears. A language model practices on examples of text and notices patterns in what tends to follow what. This small sandbox practiced on eight short conversations; large language models learn from far more text. To calculate a choice, it first needs numbers for the text. How does “Hi hi!” become those numbers?',
+          advanced: 'A language model learns patterns by training to predict what text follows its context. This small character model practiced on eight short conversations, unlike large language models trained on far more text. Follow “Hi hi!” from text to the numbers this model uses.',
+        }),
+      }),
+      Object.freeze({
+        title: 'Split the same message into pieces',
+        description: Object.freeze({
+          beginner: 'This sandbox lowercases “Hi hi!” to “hi hi!”. A tokenizer is the set of rules that splits text into pieces. A token is one piece the model handles at a time. This chat uses one supported character per piece, and the space gets its own piece.',
+          advanced: 'This sandbox lowercases “Hi hi!” to “hi hi!” and treats each supported character, including a space, as one token. A tokenizer defines how text is split into tokens before they are mapped to IDs.',
+        }),
+        example: 'pieces',
+      }),
+      Object.freeze({
+        title: 'Look up the piece numbers',
+        description: Object.freeze({
+          beginner: 'The vocabulary is the numbered list used to look up each piece. Its token ID is the number for that piece. The same “h” appears twice, so it has ID 7 both times. Read the IDs in order to get the text back.',
+          advanced: 'The character vocabulary maps each supported piece to its token ID. Repeated characters share an ID; the ordered IDs still preserve the original sequence. Looking them up in order reconstructs “hi hi!”.',
+        }),
+        example: 'ids',
+      }),
+      Object.freeze({
+        title: 'Another model can group characters',
+        description: Object.freeze({
+          beginner: 'The word comparison splits the same text into “hi” and “ hi!”, keeping groups of characters together. Other models can learn common groups of letters as pieces, so fewer pieces can represent the input. This comparison uses whitespace boundaries; the chat lowercases its input and skips characters outside its supported list.',
+          advanced: 'The word comparison splits “hi hi!” into “hi” and “ hi!”, while this chat lowercases its input and maps its 34 supported characters to IDs, skipping others. Other tokenizers can learn reusable letter groups, so one token may cover several characters; this sandbox’s live model remains character-based.',
+        }),
+        example: 'alternate',
+      }),
+      Object.freeze({
+        title: 'How does a model choose what comes next?',
+        example: null,
+        description: Object.freeze({
+          beginner: 'The context is the text the model can read before its next choice. It uses that context and patterns learned during training to give possible next characters different chances. It chooses one piece, adds it to the context, then uses the longer context for its next choice. Training is practice on examples where the next piece is known.',
+          advanced: 'The context contains the prompt and any pieces already generated. Learned weights turn it into scores for possible next characters; scores become chances for selection. The selected piece is appended to context for the next prediction. Training adjusts those weights using known next pieces.',
+        }),
+      }),
+    ]),
+    livePredictionStep: Object.freeze({
+      title: 'Make the first prediction',
+      description: Object.freeze({
+        beginner: 'The chat now has a fresh “Hi hi!” message. Choose “Next character” once. The chosen character appears after “bot:” and becomes part of the context for the next choice.',
+        advanced: 'The chat contains a new “Hi hi!” prompt. Choose “Next character” to score the current context and append the selected token for the next prediction.',
+      }),
+      completed: Object.freeze({
+        beginner: (character: string) => `The model chose “${character}”. You can see it after “bot:”; it is now part of the context the model can read for its next choice.`,
+        advanced: (character: string) => `The selected character “${character}” is appended after “bot:” and is part of the context for the next prediction.`,
+      }),
+    }),
+    stationSteps: Object.freeze([
       Object.freeze({
         target: 'chat',
         title: 'Start with a conversation',
         description: Object.freeze({
-          beginner: 'Send a message, then reveal one reply character at a time. Each new character joins the text the model can read for its next choice.',
+          beginner: 'The conversation shows what the model read and the character it chose. Each new character joins the text it can read before its next choice.',
           advanced: 'Each step scores the 34-character vocabulary from the current prompt and generated prefix, then appends the chosen character as context for the next prediction.',
         }),
       }),
@@ -33,7 +106,7 @@ export const copy = Object.freeze({
         target: 'input-embedding',
         title: 'Input becomes embeddings',
         description: Object.freeze({
-          beginner: 'Select a character in Current model context. Its number, called a token ID, picks a learned list of numbers; its place picks another. The first two heatmap rows show these inputs, and the third adds them before layer 1.',
+          beginner: 'A character’s ID looks up learned values, and its place in the context looks up another set. The model adds the two sets before layer 1.',
           advanced: 'Select a context token and compare its learned 16-value token vector, 16-value position vector, and their element-wise sum, the input to layer 1.',
         }),
       }),
@@ -41,7 +114,7 @@ export const copy = Object.freeze({
         target: 'attention',
         title: 'Attention reads the context',
         description: Object.freeze({
-          beginner: 'The highlighted station is Layer 1. Choose “Causal mask” in the Layer computation step selector, then use the query and key controls in “Selected query · key arithmetic” to choose a middle query and later key. The example shows why the model hides future characters: during training, looking ahead would give away the character it must predict. Then choose “Attended heads” to follow how attention weights combine value numbers. Continue through the projection, residual additions and feed-forward steps: Layer 1 sends its updated rows to Layer 2, whose output goes to final normalization and next-character scores.',
+          beginner: 'At each place, attention looks back at earlier characters for useful information. Future characters stay hidden because the model must predict them. Layer 1 passes its updated information to Layer 2, which helps choose the next character.',
           advanced: 'In the highlighted Layer 1 station, choose “Causal mask” in the Layer computation step selector. Select a head, query and future key with the controls in “Selected query · key arithmetic,” then trace the four q×k products, their sum, division by √4 and the mask to the displayed −∞ score and zero softmax weight. Then choose “Attended heads” to inspect zᵢ = Σⱼ aᵢⱼvⱼ, follow W_Ozᵢ + b_O into the attention residual, and trace the 16→64→16 feed-forward path into its residual output. Layer 1 sends its context-length × 16 output matrix to Layer 2; Layer 2 sends its output to final normalization and the next-character projection.',
         }),
       }),
@@ -49,7 +122,7 @@ export const copy = Object.freeze({
         target: 'probabilities-selection',
         title: 'Probabilities drive selection',
         description: Object.freeze({
-          beginner: 'In Logits, 16 numbers representing the last character the model read become a score for each possible character. In Probabilities, follow one score as this turn’s temperature changes its effect, then see it become a positive amount; dividing that amount by the displayed total gives its chance. Selection shows whether this turn takes the highest chance or samples across all chances. The chosen character joins the text for the next prediction.',
+          beginner: 'The model gives each possible next character a score. The scores become chances, then the model chooses one character. It adds that character to the context for its next choice.',
           advanced: 'From the final context vector h, the output layer computes z[k] = Wout[k] · h + b[k] for 34 characters. In Probabilities, follow p[k] = exp(z[k] / T - m) / S using this turn’s temperature T, shared maximum m, and normalization sum S. Selection applies this turn’s greedy or seeded-sampling rule, then appends the chosen token to context for the next prediction.',
         }),
       }),
@@ -57,7 +130,7 @@ export const copy = Object.freeze({
         target: 'slow-motion',
         title: 'Watch one weight learn',
         description: Object.freeze({
-          beginner: 'Reset to seed 1337 to unlock the five phases. At “user: hello / bot:”, compare the guess with expected “h”, follow the full hello → hi! example’s average error back to one weight, then see its effect on the next guess.',
+          beginner: 'Training compares a guess with the known next character. It uses the error to nudge a weight, then makes a fresh guess so you can see the change.',
           advanced: 'Reset to seed 1337, then trace hello → hi!: mean loss over 20 shifted targets, one output-weight gradient, the 0.01 × gradient update, and a fresh prediction from the same “user: hello / bot:” prompt.',
         }),
       }),
@@ -65,7 +138,7 @@ export const copy = Object.freeze({
         target: 'worker',
         title: 'Train with the worker',
         description: Object.freeze({
-          beginner: 'Adam (adaptive moment estimation) adjusts the model in the background. Step 0 is the unchanged starting model; later snapshots save progress every 20 updates and when training stops or finishes. Read the explanations beside each result to compare its error, weight signals, actual changes, and attention on the same input.',
+          beginner: 'The worker repeats small weight updates and saves snapshots along the way. Compare an early and a later snapshot to see how its predictions change.',
           advanced: 'The worker records the active model at Step 0, then saves model, loss, and gradient values every 20 updates and when training stops or finishes. Select an earlier snapshot to compare its mean loss, per-weight derivatives, largest changes from the start, and layer 1 head 1 attention on a fixed input; the explanations beside the results show each baseline.',
         }),
       }),
@@ -73,7 +146,7 @@ export const copy = Object.freeze({
         target: 'tokenizer',
         title: 'Compare tokenizers',
         description: Object.freeze({
-          beginner: 'Use the text box below to try one message. Numbered boxes mark token boundaries, and ␠ means a space. Compare how a character, a word, or BPE pieces represent that same input. Applied BPE rows show neighboring pieces before and after each learned merge. The chat uses character tokens.',
+          beginner: 'Compare how characters, words, and learned pieces split the same text. The numbered boxes show token boundaries. In the BPE panel, see which neighboring pieces join. This chat uses character tokens.',
           advanced: 'Compare character and whitespace word boundaries. The merge rows give corpus frequencies and rank order; the applied list shows which ranks match your text. Chat uses a character-level tokenizer.',
         }),
       }),

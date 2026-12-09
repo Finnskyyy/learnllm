@@ -307,11 +307,11 @@ export function TraceInspector({
     }
 
     if (selectedStation === 'Layer 1' && layerOne) {
-      return <LayerInspector key={selectedStation} blockInput={trace.embeddings} layer={layerOne} layerNumber={1} selectedPosition={position} />;
+      return <LayerInspector key={selectedStation} blockInput={trace.embeddings} layer={layerOne} layerNumber={1} onSelectPosition={setSelectedPosition} selectedPosition={position} />;
     }
 
     if (selectedStation === 'Layer 2' && layerTwo) {
-      return <LayerInspector key={selectedStation} blockInput={layerTwoInput} layer={layerTwo} layerNumber={2} selectedPosition={position} />;
+      return <LayerInspector key={selectedStation} blockInput={layerTwoInput} layer={layerTwo} layerNumber={2} onSelectPosition={setSelectedPosition} selectedPosition={position} />;
     }
 
     if (selectedStation === 'Logits') {

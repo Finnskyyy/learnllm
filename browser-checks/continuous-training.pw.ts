@@ -1,14 +1,13 @@
-import { expect, test } from '@playwright/test';
+import { expect, openStationTour, test } from './fixtures.js';
 
 test('continuous training explains its tour and snapshot readouts at both levels', async ({ page }) => {
   await page.goto('/');
 
-  const tour = page.getByRole('region', { name: 'First-visit tour' });
+  const tour = await openStationTour(page);
   for (let step = 0; step < 5; step += 1) {
     await tour.getByRole('button', { name: 'Next' }).click();
   }
-  await expect(tour).toContainText('Step 0 is the unchanged starting model');
-  await expect(tour).toContainText('Read the explanations beside each result');
+  await expect(tour).toContainText('saves snapshots along the way');
 
   const training = page.getByRole('region', { name: 'Explore continuous training' });
   const overview = training.getByTestId('continuous-overview-explanation');

@@ -38,8 +38,10 @@ try {
   if (!faviconResponse.ok()) throw new Error(`Favicon request failed with HTTP ${faviconResponse.status()}.`);
 
   await expect(page.getByRole('heading', { name: 'Say hello to your first language model.' })).toBeVisible();
-  await expect(page.getByText('8,738', { exact: true })).toBeVisible();
-  await expect(page.getByRole('article', { name: 'bot message' }).first()).toContainText('hi!');
+  const firstVisitTour = page.getByRole('region', { name: 'First-visit tour' });
+  await expect(firstVisitTour.getByRole('heading', { level: 2 }))
+    .toHaveText('What does a language model learn?');
+  await expect(page.getByRole('region', { name: 'Start a conversation' })).toBeHidden();
 
   const scriptResponses = assetResponses.filter((item) => item.type === 'script');
   if (scriptResponses.length === 0) throw new Error('No JavaScript bundle was requested.');
@@ -48,8 +50,9 @@ try {
     || item.status >= 300);
   if (badAssets.length > 0) throw new Error(`Base-relative asset requests failed: ${JSON.stringify(badAssets)}`);
 
-  const dismissTour = page.getByRole('button', { name: 'Dismiss tour' });
-  if (await dismissTour.count()) await dismissTour.click();
+  await firstVisitTour.getByRole('button', { name: 'Dismiss tour' }).click();
+  await expect(page.getByText('8,738', { exact: true })).toBeVisible();
+  await expect(page.getByRole('article', { name: 'bot message' }).first()).toContainText('hi!');
 
   await page.getByRole('textbox', { name: 'Your message' }).fill('hello');
   await page.getByRole('button', { name: 'Send message' }).click();

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, openStationTour, test } from './fixtures.js';
 
 test('compares character, word, and corpus-learned BPE tokens for one text', async ({ page }) => {
   await page.goto('/');
@@ -37,8 +37,6 @@ test('compares character, word, and corpus-learned BPE tokens for one text', asy
 
 test('labels spaces and follows the same edited input through all three tokenizers', async ({ page }) => {
   await page.goto('/');
-  const tour = page.getByRole('region', { name: 'First-visit tour' });
-  await tour.getByRole('button', { name: 'Dismiss tour' }).click();
 
   const comparison = page.getByRole('region', { name: 'Compare tokenizers' });
   const input = comparison.getByRole('textbox', { name: 'Text to tokenize' });
@@ -85,9 +83,6 @@ test('labels spaces and follows the same edited input through all three tokenize
 
 test('explains each tokenizer and preserves the edited input and results when switching levels', async ({ page }) => {
   await page.goto('/');
-  const tour = page.getByRole('region', { name: 'First-visit tour' });
-  await tour.getByRole('button', { name: 'Dismiss tour' }).click();
-
   const comparison = page.getByRole('region', { name: 'Compare tokenizers' });
   const input = comparison.getByRole('textbox', { name: 'Text to tokenize' });
   const characters = comparison.getByRole('region', { name: 'Character tokens' });
@@ -142,13 +137,13 @@ test('explains each tokenizer and preserves the edited input and results when sw
 test('the tokenizer tour stop explains the live comparison at both levels', async ({ page }) => {
   await page.goto('/');
 
-  const tour = page.getByRole('region', { name: 'First-visit tour' });
+  const tour = await openStationTour(page);
   for (let index = 0; index < 6; index += 1) {
     await tour.getByRole('button', { name: 'Next' }).click();
   }
 
   await expect(tour.getByRole('heading', { level: 2 })).toHaveText('Compare tokenizers');
-  await expect(tour).toContainText(/numbered boxes mark token boundaries/i);
+  await expect(tour).toContainText(/numbered boxes show token boundaries/i);
   await page.getByRole('radio', { name: 'Advanced' }).check();
   await expect(tour).toContainText(/corpus frequencies/i);
   await expect(tour).toContainText(/character-level tokenizer/i);
