@@ -232,7 +232,9 @@ export function TraceInspector({
         selectedPrediction?.character === '\n',
       )[level];
       if (!selectedPrediction) {
-        candidateTrace = `No character has been emitted from this context yet. Greedy decoding would choose “${visibleCharacter(mostLikelyPrediction.character)}” because it has the highest chance, ${mostLikelyPrediction.probability.toFixed(12)}.`;
+        candidateTrace = settings.strategy === 'greedy'
+          ? `No character has been emitted from this context yet. Greedy decoding would choose “${visibleCharacter(mostLikelyPrediction.character)}” because it has the highest chance, ${mostLikelyPrediction.probability.toFixed(12)}.`
+          : `No character has been emitted from this context yet. Seeded sampling with seed ${settings.seed} can choose any candidate; “${visibleCharacter(mostLikelyPrediction.character)}” is most likely at ${mostLikelyPrediction.probability.toFixed(12)}.`;
       } else if (settings.strategy === 'greedy') {
         candidateTrace = `Greedy decoding chose “${visibleCharacter(tracedCandidate.character)}” (score ${formatEightDecimalNumber(tracedCandidate.logit)}, chance ${tracedCandidate.probability.toFixed(12)}) because it had the highest chance.`;
       } else {

@@ -195,13 +195,13 @@ export const copy = Object.freeze({
         const mostLikelyCharacter = mostLikely.character === '\n'
           ? 'newline'
           : mostLikely.character === ' ' ? 'space' : mostLikely.character;
-        const scoreAndChance = `At the last position in the text it read, the model gave “${character}” (token ID ${candidate.tokenId}) a score before chances (logit) of ${candidate.logit.toFixed(8)}. At temperature ${temperature}, that became a chance of ${candidate.probability.toFixed(12)}.`;
+        const scoreAndChance = `The prediction panel shows the choices for this step. At the last position in the text it read, the model gave “${character}” (token ID ${candidate.tokenId}) a score before chances (logit) of ${candidate.logit.toFixed(8)}. At temperature ${temperature}, that became a chance of ${candidate.probability.toFixed(12)}.`;
         const selection = strategy === 'greedy'
           ? `Greedy decoding picks the highest chance, which was “${mostLikelyCharacter}” (${mostLikely.probability.toFixed(12)}).`
           : `Seeded sampling with seed ${seed} drew “${character}” (${candidate.probability.toFixed(12)}); “${mostLikelyCharacter}” had the highest chance (${mostLikely.probability.toFixed(12)}), so this draw${candidate.tokenId === mostLikely.tokenId ? ' matched the most likely character' : ' chose a lower-probability character'}.`;
         return `${scoreAndChance} ${selection} ${ended
-          ? 'The chosen newline ends this reply; earlier choices remain in its history.'
-          : `The chosen character “${character}” appears in the reply and joins the text the model reads for the next prediction.`}`;
+          ? 'The model chose the end-of-reply newline, so the reply is complete. Earlier character choices remain in its history.'
+          : `The reply includes the chosen character “${character}”. For the next step, it joins the text the model can read.`}`;
       })(),
       advanced: `For this step, the model uses up to the latest ${contextLength} supported characters from the prompt and generated prefix. Its two transformer blocks update the hidden representation at each context position; final normalization and a learned output projection compute a logit for each of the 34 characters, and softmax converts those scores to probabilities. The selected candidate is token ID ${candidate.tokenId} with logit ${candidate.logit.toFixed(8)} and probability ${candidate.probability.toFixed(12)}. ${strategy === 'greedy' ? 'Greedy decoding chooses the highest-probability character.' : `Seeded sampling with seed ${seed} draws from that probability distribution; the most likely candidate is token ID ${mostLikely.tokenId}.`} The panel shows the most likely and chosen characters with their probabilities.${ended ? ' The chosen newline marks the end of the reply.' : ` The chosen character is appended to the context used by the next prediction.`}`,
     }),
