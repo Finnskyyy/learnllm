@@ -86,13 +86,23 @@ function chatLearningExplanation(turn: ChatTurn, level: LearningLevel): string {
   const prediction = turn.steps[turn.selectedStepIndex ?? -1];
   if (!prediction) return copy.chatExplanation.waiting[level];
 
-  const character = decode([prediction.selectedTokenId]);
   return copy.chatExplanation.selected(
-    predictionCharacter(character),
+    prediction.selectedCandidate,
     turn.settings.strategy,
-    character === '\n',
+    prediction.selectedCandidate.character === '\n',
     MODEL_DIMENSIONS.contextLength,
+    prediction.topPredictions[0]!,
+    turn.settings.seed,
+    turn.settings.temperature,
   )[level];
+}
+
+function visiblePredictionCandidates(step: GenerationStep) {
+  const candidates = step.topPredictions.slice(0, 3);
+  if (!candidates.some((candidate) => candidate.tokenId === step.selectedCandidate.tokenId)) {
+    candidates.push(step.selectedCandidate);
+  }
+  return candidates;
 }
 
 function formatProbability(probability: number): string {
@@ -103,7 +113,6 @@ export function App() {
   const { level } = useLearningLevel();
   const [tourOpen, setTourOpen] = useState(shouldShowFirstVisitTour);
   const [sandboxBlocked, setSandboxBlocked] = useState(shouldShowFirstVisitTour);
-  const [tourReopenVersion, setTourReopenVersion] = useState(0);
   const [draft, setDraft] = useState('');
   const [activeModel, setActiveModel] = useState(pretrainedModel);
   const [activeModelDescription, setActiveModelDescription] = useState('shipped pretrained model');
@@ -138,7 +147,7 @@ export function App() {
     setActiveModelDescription(description);
   }
 
-  function startReply(prompt: string): number | null {
+  function startReply(prompt: string, preserveDraft = false): number | null {
     if (!prompt.trim() || pendingReply) return null;
     const tokenization = tokenize(`user: ${prompt}\nbot: `);
     const known = TRAINING_EXCHANGES.some(
@@ -167,7 +176,7 @@ export function App() {
       settings: { ...decodingDraft },
     });
     setSelectedTurnIndex(turnIndex);
-    setDraft('');
+    if (!preserveDraft) setDraft('');
     return turnIndex;
   }
 
@@ -177,7 +186,7 @@ export function App() {
   }
 
   function startGuidedPrediction() {
-    const turnIndex = startReply(copy.tour.exampleInput);
+    const turnIndex = startReply(copy.tour.exampleInput, true);
     if (turnIndex === null) return;
     setGuidedPredictionTurnIndex(turnIndex);
     setSandboxBlocked(false);
@@ -294,10 +303,7 @@ export function App() {
           {!tourOpen && (
             <button
               className="read-introduction-button"
-              onClick={() => {
-                setTourReopenVersion((current) => current + 1);
-                setTourOpen(true);
-              }}
+              onClick={() => setTourOpen(true)}
               type="button"
             >
               {copy.tour.readAgain}
@@ -317,18 +323,19 @@ export function App() {
           <p className="hero-description">{copy.heroDescription}</p>
         </section>
 
-        <FirstVisitTour
-          canTryExample={!pendingReply}
-          hasMadePrediction={Boolean(guidedPredictionStep)}
-          isOpen={tourOpen}
-          onClose={() => {
-            setTourOpen(false);
-            setSandboxBlocked(false);
-          }}
-          onTryExample={startGuidedPrediction}
-          predictedCharacter={guidedCharacter}
-          reopenVersion={tourReopenVersion}
-        />
+        {tourOpen && (
+          <FirstVisitTour
+            canTryExample={!pendingReply}
+            hasGuidedPrediction={guidedPredictionTurnIndex !== null}
+            hasMadePrediction={Boolean(guidedPredictionStep)}
+            onClose={() => {
+              setTourOpen(false);
+              setSandboxBlocked(false);
+            }}
+            onTryExample={startGuidedPrediction}
+            predictedCharacter={guidedCharacter}
+          />
+        )}
 
         <div className="sandbox-content" hidden={sandboxBlocked}>
         <div className="workspace">
@@ -410,9 +417,11 @@ export function App() {
                           </span>
                         </div>
                         <div className="prediction-list">
-                          {selectedPrediction.topPredictions.slice(0, 3).map((prediction) => (
+                          {visiblePredictionCandidates(selectedPrediction).map((prediction) => (
                             <div
                               className={`prediction-candidate${prediction.tokenId === selectedPrediction.selectedTokenId ? ' is-selected' : ''}`}
+                              data-testid="prediction-candidate"
+                              data-token-id={prediction.tokenId}
                               key={prediction.tokenId}
                             >
                               <span className="candidate-token">{predictionCharacter(prediction.character)}</span>

@@ -584,6 +584,7 @@ export interface GenerationOptions extends Partial<DecodingSettings> {
 export interface GenerationStep {
   contextTokenIds: number[];
   selectedTokenId: number;
+  selectedCandidate: CharacterPrediction;
   topPredictions: CharacterPrediction[];
   attentionRows: CompactAttentionRow[];
 }
@@ -694,6 +695,7 @@ export function generate(
     steps.push({
       contextTokenIds,
       selectedTokenId,
+      selectedCandidate: predictions.find((prediction) => prediction.tokenId === selectedTokenId)!,
       topPredictions: selectTopPredictions(predictions, topK),
       attentionRows: compactAttentionRows(trace),
     });

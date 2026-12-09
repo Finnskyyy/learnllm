@@ -16,8 +16,7 @@ interface Journey {
 }
 
 interface FirstVisitTourProps {
-  isOpen: boolean;
-  reopenVersion: number;
+  hasGuidedPrediction: boolean;
   hasMadePrediction: boolean;
   canTryExample: boolean;
   predictedCharacter: string | null;
@@ -26,8 +25,7 @@ interface FirstVisitTourProps {
 }
 
 export function FirstVisitTour({
-  isOpen,
-  reopenVersion,
+  hasGuidedPrediction,
   hasMadePrediction,
   canTryExample,
   predictedCharacter,
@@ -35,7 +33,6 @@ export function FirstVisitTour({
   onClose,
 }: FirstVisitTourProps) {
   const regionRef = useRef<HTMLElement>(null);
-  const targetVersionRef = useRef(reopenVersion);
   const [journey, setJourney] = useState<Journey>({ stage: 'introduction', index: 0 });
   const { level } = useLearningLevel();
   const introductionSteps = copy.tour.introductionSteps;
@@ -53,29 +50,19 @@ export function FirstVisitTour({
       : introductionSteps.length + 1 + journey.index + 1;
 
   useEffect(() => {
-    if (reopenVersion === 0) return;
-    setJourney({ stage: 'introduction', index: 0 });
-  }, [reopenVersion]);
-
-  useEffect(() => {
-    if (!isOpen) return;
     regionRef.current?.focus({ preventScroll: true });
     regionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, [isOpen, reopenVersion]);
+  }, []);
 
   useEffect(() => {
-    if (targetVersionRef.current !== reopenVersion) {
-      targetVersionRef.current = reopenVersion;
-      return;
-    }
-    if (!isOpen || journey.stage === 'introduction' || !step || !('target' in step)) return;
+    if (journey.stage === 'introduction' || !step || !('target' in step)) return;
 
     const target = document.querySelector<HTMLElement>(`[data-tour-target="${step.target}"]`);
     if (!target) return;
     if (target instanceof HTMLButtonElement) target.click();
     target.focus({ preventScroll: true });
     target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, [isOpen, journey, reopenVersion, step]);
+  }, [journey, step]);
 
   function finish() {
     window.localStorage.setItem(STORAGE_KEY, 'done');
@@ -99,7 +86,7 @@ export function FirstVisitTour({
       if (journey.index < introductionSteps.length - 1) {
         setJourney({ stage: 'introduction', index: journey.index + 1 });
       } else {
-        onTryExample();
+        if (!hasGuidedPrediction) onTryExample();
         setJourney({ stage: 'prediction', index: 0 });
       }
     } else if (journey.stage === 'prediction') {
@@ -111,14 +98,20 @@ export function FirstVisitTour({
     }
   }
 
-  if (!isOpen || !step) return null;
+  if (!step) return null;
 
+  const waitingForCurrentReply = journey.stage === 'introduction'
+    && journey.index === introductionSteps.length - 1
+    && !hasGuidedPrediction
+    && !canTryExample;
   const description = journey.stage === 'prediction' && predictedCharacter !== null
     ? copy.tour.livePredictionStep.completed[level](predictedCharacter)
-    : step.description[level];
+    : waitingForCurrentReply
+      ? `${step.description[level]} ${copy.tour.waitingForCurrentReply}`
+      : step.description[level];
   const primaryLabel = journey.stage === 'introduction'
     && journey.index === introductionSteps.length - 1
-    ? copy.tour.tryMessage
+    ? hasGuidedPrediction ? copy.tour.resumeExample : copy.tour.tryMessage
     : journey.stage === 'prediction'
       ? copy.tour.continueStations
       : journey.stage === 'stations' && journey.index === stationSteps.length - 1
@@ -127,6 +120,7 @@ export function FirstVisitTour({
   const primaryDisabled = (journey.stage === 'prediction' && !hasMadePrediction)
     || (journey.stage === 'introduction'
       && journey.index === introductionSteps.length - 1
+      && !hasGuidedPrediction
       && !canTryExample);
   const isIntroduction = journey.stage !== 'stations';
   const example = journey.stage === 'introduction'
