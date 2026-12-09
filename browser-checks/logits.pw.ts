@@ -22,7 +22,9 @@ test('explains logits and probabilities in both levels and guides the reader fro
   const detail = inspector.getByTestId('station-detail');
   await expect(detail.getByText('Position 1', { exact: true })).toBeVisible();
   await expect(detail.getByTestId('station-explanation'))
-    .toContainText('a logit, a score before probabilities');
+    .toContainText(/^How does the model score each possible next character\?/);
+  await expect(detail.getByTestId('candidate-trace'))
+    .toContainText(/score before chances \(logit\)/);
   const finalValue = detail.getByLabel('Final normalized value for dimension 1', { exact: true });
   const logit = detail.getByLabel('Logit for token ID 1', { exact: true });
   const valueBeforeSwitch = await finalValue.textContent();
@@ -45,9 +47,9 @@ test('explains logits and probabilities in both levels and guides the reader fro
 
   await page.getByRole('radio', { name: 'Beginner' }).check();
   await expect(detail.getByTestId('station-explanation'))
-    .toContainText('Probabilities turn the 34 scores on Logits into chances for the next character');
+    .toContainText(/^How does a score become a chance\?/);
   await expect(detail.getByTestId('station-explanation'))
-    .toContainText('the exponential function, a curve that turns a score into a positive amount');
+    .toContainText('The table follows each character from score to chance for this prediction');
   await expect(probability).toHaveText(probabilityBeforeSwitch ?? '');
   await page.getByRole('radio', { name: 'Advanced' }).check();
   await expect(detail.getByTestId('station-explanation'))

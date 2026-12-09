@@ -276,42 +276,51 @@ export function LayerInspector({ layer, blockInput, selectedPosition, onSelectPo
       advanced: layerInspectorCopy.layerOutputDestination(layerNumber, 'advanced'),
     }
     : undefined;
-  const stageExample = selectedStageId === 'attention-projection'
-    ? layerInspectorCopy.stageExamples.attentionProjection(
-      clampedCellRow + 1,
-      clampedCellColumn + 1,
-      rowPreview(layer.attendedHeads, clampedCellRow),
-      selectedCellValue,
-    )
-    : selectedStageId === 'normalized-mlp'
-      ? layerInspectorCopy.stageExamples.normalizedMlp(
+  let stageExample: string | undefined;
+  switch (selectedStageId) {
+    case 'attention-projection':
+      stageExample = layerInspectorCopy.stageExamples.attentionProjection(
+        clampedCellRow + 1,
+        clampedCellColumn + 1,
+        rowPreview(layer.attendedHeads, clampedCellRow),
+        selectedCellValue,
+      );
+      break;
+    case 'normalized-mlp':
+      stageExample = layerInspectorCopy.stageExamples.normalizedMlp(
         clampedCellRow + 1,
         clampedCellColumn + 1,
         formatEightDecimalNumber(layer.afterAttentionResidual.data[selectedCellOffset] ?? 0),
         selectedCellValue,
-      )
-      : selectedStageId === 'mlp-pre-activation'
-        ? layerInspectorCopy.stageExamples.mlpPreActivation(
-          clampedCellRow + 1,
-          clampedCellColumn + 1,
-          rowPreview(layer.normalizedMlp, clampedCellRow),
-          selectedCellValue,
-        )
-        : selectedStageId === 'mlp-activation'
-          ? layerInspectorCopy.stageExamples.mlpActivation(
-            clampedCellRow + 1,
-            clampedCellColumn + 1,
-            formatEightDecimalNumber(layer.mlpPreActivation.data[selectedCellOffset] ?? 0),
-            selectedCellValue,
-          )
-          : selectedStageId === 'mlp-projection'
-            ? layerInspectorCopy.stageExamples.mlpProjection(
-              clampedCellRow + 1,
-              clampedCellColumn + 1,
-              rowPreview(layer.mlpActivation, clampedCellRow),
-              selectedCellValue,
-            )
-            : undefined;
+      );
+      break;
+    case 'mlp-pre-activation':
+      stageExample = layerInspectorCopy.stageExamples.mlpPreActivation(
+        clampedCellRow + 1,
+        clampedCellColumn + 1,
+        rowPreview(layer.normalizedMlp, clampedCellRow),
+        selectedCellValue,
+      );
+      break;
+    case 'mlp-activation':
+      stageExample = layerInspectorCopy.stageExamples.mlpActivation(
+        clampedCellRow + 1,
+        clampedCellColumn + 1,
+        formatEightDecimalNumber(layer.mlpPreActivation.data[selectedCellOffset] ?? 0),
+        selectedCellValue,
+      );
+      break;
+    case 'mlp-projection':
+      stageExample = layerInspectorCopy.stageExamples.mlpProjection(
+        clampedCellRow + 1,
+        clampedCellColumn + 1,
+        rowPreview(layer.mlpActivation, clampedCellRow),
+        selectedCellValue,
+      );
+      break;
+    default:
+      stageExample = undefined;
+  }
   const question = layerInspectorCopy.stageQuestions[selectedStageId];
 
   return (

@@ -11,8 +11,9 @@ test('explains selection before and after the first emitted character in both le
   const detail = inspector.getByTestId('station-detail');
   const explanation = detail.getByTestId('station-explanation');
   const selection = detail.getByTestId('selected-output-value');
+  await expect(explanation).toContainText(/^How does the model pick its next character\?/);
   await expect(selection).toContainText('No character has been emitted');
-  await expect(explanation).toContainText('“Most likely” shows the highest-probability candidate, not an emitted choice');
+  await expect(explanation).toContainText('“Most likely” shows the character with the highest chance, not an emitted choice');
   const selectionBeforeSwitch = await selection.textContent();
   const methodBeforeSwitch = await detail.locator('.selection-method').textContent();
 
@@ -26,6 +27,7 @@ test('explains selection before and after the first emitted character in both le
   await expect(explanation).toContainText('The recorded step selected “h”');
   const emittedSelection = await selection.textContent();
   await page.getByRole('radio', { name: 'Beginner' }).check();
+  await expect(explanation).toContainText(/^How does the model pick its next character\?/);
   await expect(explanation).toContainText('The recorded prediction chose “h”');
   await expect(selection).toHaveText(emittedSelection ?? '');
 });

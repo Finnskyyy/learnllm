@@ -53,7 +53,10 @@ test('labels spaces and follows the same edited input through all three tokenize
   expect(await words.getByRole('listitem').allTextContents()).toEqual([
     '1hi', '2␠hi!starts with a space',
   ]);
-  await expect(characters).toContainText(/chat uses this method/i);
+  await expect(characters.locator('.tokenizer-explanation'))
+    .toContainText(/^What counts as one piece in the character method\?/);
+  await expect(characters.locator('.tokenizer-explanation'))
+    .toContainText(/vocabulary ID, not its place in this list/i);
   await expect(bpe.getByRole('list')).toBeVisible();
   await expect(bpe.getByRole('listitem').filter({ hasText: /space/ })).toHaveCount(1);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -111,11 +114,18 @@ test('explains each tokenizer and preserves the edited input and results when sw
   await expect(bpe.getByRole('list')).toContainText('user:');
   await expect(appliedMerges).toContainText('user:');
 
-  await expect(characters).toContainText(/space is a character too/i);
-  await expect(words).toContainText(/space before a word stays attached/i);
-  await expect(bpe).toContainText(/rules learned from the training conversations/i);
-  await expect(comparison.getByRole('region', { name: 'Learned BPE merges' }))
-    .toContainText(/training conversations/i);
+  await expect(characters.locator('.tokenizer-explanation'))
+    .toContainText(/including a space shown as ␠/i);
+  await expect(words.locator('.tokenizer-explanation'))
+    .toContainText(/^What stays together in a word piece\?/);
+  await expect(words.locator('.tokenizer-explanation'))
+    .toContainText(/spaces before a word stay with that word/i);
+  await expect(bpe.locator('.tokenizer-explanation'))
+    .toContainText(/^How does byte-pair encoding \(BPE\) make larger pieces\?/);
+  await expect(bpe.locator('.tokenizer-explanation'))
+    .toContainText(/before and after for rules used on this text/i);
+  await expect(comparison.locator('.bpe-merges > .tokenizer-explanation'))
+    .toContainText(/^How were these rules learned\?/);
 
   await page.getByRole('radio', { name: 'Advanced' }).check();
   await expect(characters).toContainText(/chat lowercases first/i);

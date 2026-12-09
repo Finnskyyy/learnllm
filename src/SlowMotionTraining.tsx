@@ -1,7 +1,13 @@
 import { useMemo, useState } from 'react';
 import { copy } from './copy.js';
 import { useLearningLevel } from './learning-level.js';
-import { createModel, forward, MODEL_DIMENSIONS, type TransformerModel } from './model.js';
+import {
+  createModel,
+  forward,
+  MODEL_DIMENSIONS,
+  type CharacterPrediction,
+  type TransformerModel,
+} from './model.js';
 import {
   applySgdUpdate,
   computeLossAndGradients,
@@ -30,6 +36,14 @@ function displayCharacter(character: string): string {
 
 function formatNumber(value: number): string {
   return value.toFixed(12);
+}
+
+function highestProbabilityPrediction(
+  distribution: readonly CharacterPrediction[],
+): CharacterPrediction | null {
+  return distribution.reduce<CharacterPrediction | null>((best, current) => (
+    best === null || current.probability > best.probability ? current : best
+  ), null);
 }
 
 function strongestOutputWeight(gradients: Float64Array, row: number): number {
@@ -80,22 +94,14 @@ export function SlowMotionTraining({
   const predictionDistribution = walkthroughModel
     ? forward(walkthroughModel, PROMPT).nextCharacterDistribution
     : [];
-  const prediction = predictionDistribution.length === 0
-    ? null
-    : predictionDistribution.reduce((best, current) => (
-      current.probability > best.probability ? current : best
-    ));
+  const prediction = highestProbabilityPrediction(predictionDistribution);
   const knownPrediction = predictionDistribution.find(({ character }) => character === VOCABULARY[EXAMPLE_TARGET]);
   const targetProbability = knownPrediction?.probability ?? 0;
   const targetPenalty = -Math.log(Math.max(targetProbability, Number.MIN_VALUE));
   const updatedDistribution = updatedModel
     ? forward(updatedModel, PROMPT).nextCharacterDistribution
     : [];
-  const newPrediction = updatedDistribution.length === 0
-    ? null
-    : updatedDistribution.reduce((best, current) => (
-      current.probability > best.probability ? current : best
-    ));
+  const newPrediction = highestProbabilityPrediction(updatedDistribution);
   const updatedTargetProbability = updatedDistribution.find(
     ({ character }) => character === VOCABULARY[EXAMPLE_TARGET],
   )?.probability;
