@@ -15,6 +15,7 @@ interface TraceInspectorProps {
   model: TransformerModel;
   modelDescription: string;
   inputText: string;
+  message: string;
   contextTokenIds: number[];
   prediction: GenerationStep | null;
   settings: DecodingSettings;
@@ -113,6 +114,7 @@ export function TraceInspector({
   model,
   modelDescription,
   inputText,
+  message,
   contextTokenIds,
   prediction,
   settings,
@@ -125,6 +127,7 @@ export function TraceInspector({
   const [selectedStation, setSelectedStation] = useState<StationName>('Text');
   const [selectedPosition, setSelectedPosition] = useState(0);
   const tokenization = useMemo(() => tokenize(inputText), [inputText]);
+  const messageTokenization = useMemo(() => tokenize(message), [message]);
   const trace = useMemo(() => forward(model, contextTokenIds), [contextTokenIds, model]);
   const context = trace.contextTokenIds;
   const position = Math.min(selectedPosition, Math.max(0, context.length - 1));
@@ -145,22 +148,63 @@ export function TraceInspector({
   const temperatureDistribution: CharacterPrediction[] = trace.nextCharacterDistribution.map(
     (item) => ({ ...item, probability: nextProbabilities[item.tokenId]! }),
   );
+  const repeatedPieces = useMemo(() => {
+    const positionsByTokenId = new Map<number, number[]>();
+    messageTokenization.tokenIds.forEach((id, position) => {
+      const positions = positionsByTokenId.get(id) ?? [];
+      positions.push(position);
+      positionsByTokenId.set(id, positions);
+    });
+    const formattedPrefixLength = tokenize('user: ').tokenIds.length;
+    const summaries = [...positionsByTokenId.entries()]
+      .filter(([, positions]) => positions.length > 1)
+      .slice(0, 1)
+      .map(([id, positions]) => {
+        const character = decode([id]);
+        const count = positions.length;
+        const firstPair = positions.slice(0, 2);
+        const place = count === 2 ? `Both ${character} pieces` : `The first two ${character} pieces`;
+        const turnPositions = firstPair.map((position) => position + formattedPrefixLength + 1);
+        return `${place} are token ID ${id}, at full-turn positions ${turnPositions.join(' and ')}.`;
+      });
+    return summaries.length > 0
+      ? summaries.join(' ')
+      : 'No supported character repeats in this message.';
+  }, [messageTokenization]);
   const selectedPrediction = prediction
     ? temperatureDistribution[prediction.selectedTokenId]
     : undefined;
   let stationExplanation: string | null = null;
+  let stationExample: string | null = null;
   switch (selectedStation) {
     case 'Text':
       stationExplanation = inspectorCopy.inputStationExplanations.text[level];
+      stationExample = inspectorCopy.inputStationExamples.text(
+        message,
+        message.toLowerCase(),
+        messageTokenization.discardedCharacters,
+      );
       break;
     case 'Tokens':
       stationExplanation = inspectorCopy.inputStationExplanations.tokens[level];
+      stationExample = inspectorCopy.inputStationExamples.tokens(
+        message.toLowerCase(),
+        repeatedPieces,
+        messageTokenization.discardedCharacters,
+      );
       break;
     case 'Token IDs':
       stationExplanation = inspectorCopy.inputStationExplanations.tokenIds[level];
+      stationExample = inspectorCopy.inputStationExamples.tokenIds(repeatedPieces);
       break;
     case 'Embeddings':
       stationExplanation = inspectorCopy.inputStationExplanations.embeddings[level];
+      stationExample = inspectorCopy.inputStationExamples.embeddings(
+        visibleCharacter(character),
+        tokenId,
+        position,
+        context.flatMap((id, index) => id === tokenId && index !== position ? [index] : []).slice(0, 1),
+      );
       break;
     case 'Logits':
       stationExplanation = inspectorCopy.outputStationExplanations.logits[level];
@@ -322,6 +366,11 @@ export function TraceInspector({
         {stationExplanation && (
           <p className="station-explanation" data-testid="station-explanation">
             {stationExplanation}
+          </p>
+        )}
+        {stationExample && (
+          <p className="station-explanation" data-testid="station-worked-example">
+            <strong>Worked example: </strong>{stationExample}
           </p>
         )}
         {stationContent()}

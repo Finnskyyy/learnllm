@@ -53,6 +53,35 @@ export const inspectorCopy = Object.freeze({
       advanced: 'At the selected position, the token ID indexes a 16-value token-embedding row and the zero-based context position indexes a 16-value position-embedding row; context positions start at zero in the effective input, which is the last 64 tokens for a longer turn. Thus one token can have a different input at each position. For each dimension j, embedding[position, j] = tokenEmbedding[tokenId, j] + positionEmbedding[position, j]. The first, second, and third heatmap rows show those operands and their sum; the selected-dimension readout prints them. This sum is the input row to layer 1.',
     }),
   }),
+  inputStationExamples: Object.freeze({
+    text: (message: string, normalizedMessage: string, discardedCharacters: readonly string[]) => {
+      const excerpt = (value: string) => {
+        const characters = Array.from(value);
+        const visible = characters.slice(0, 40).join('').replace(/[\r\n]/g, '↵');
+        return `“${visible}${characters.length > 40 ? '…' : ''}”`;
+      };
+      const discarded = discardedCharacters.length > 0
+        ? ` “${discardedCharacters[0]}”${discardedCharacters.length > 1 ? ` is one of ${discardedCharacters.length} unsupported characters` : ' has no ID in this model’s vocabulary'}, so it is dropped.`
+        : ' Every character in this message has an ID in this model’s vocabulary.';
+      return `Your message ${excerpt(message)} is lowercased to ${excerpt(normalizedMessage)}.${discarded} The context strip above shows the supported pieces used for this prediction, in order; it contains at most the latest 64 pieces.`;
+    },
+    tokens: (normalizedMessage: string, repeatedPieces: string, discardedCharacters: readonly string[]) => {
+      const discarded = discardedCharacters.length > 0
+        ? ` “${discardedCharacters[0]}”${discardedCharacters.length > 1 ? ` is one of ${discardedCharacters.length} unsupported characters` : ' has no vocabulary ID'} and is absent.`
+        : '';
+      const characters = Array.from(normalizedMessage);
+      const excerpt = `“${characters.slice(0, 40).join('').replace(/[\r\n]/g, '↵')}${characters.length > 40 ? '…' : ''}”`;
+      return `After lowercasing, the message reads ${excerpt}. Each chip below is one supported character and its vocabulary ID.${discarded} ${repeatedPieces} The context strip above shows the IDs this prediction reads, in order.`;
+    },
+    tokenIds: (repeatedPieces: string) =>
+      `The code under each piece is its vocabulary ID: it names the character type, not its place. The number beside it is the piece’s position in the full formatted turn, counted from 1. ${repeatedPieces} The context strip above shows the IDs this prediction reads, in order, and uses at most the latest 64 pieces.`,
+    embeddings: (character: string, tokenId: number, position: number, otherPositions: readonly number[]) => {
+      const otherOccurrences = otherPositions.length > 0
+        ? ` The same “${character}” also appears at context ${otherPositions.map((other) => `position ${other}`).join(' and ')}; it selects this same learned token row.`
+        : ` If “${character}” appears elsewhere, its ID ${tokenId} selects this same learned token row there too.`;
+      return `The selected character is “${character}” at context position ${position} (piece ${position + 1} in the strip). Token ID ${tokenId} selects its learned token row.${otherOccurrences} Position ${position} selects its own learned position row. The equation below adds the token and position values in each dimension; the result is the input to layer 1.`;
+    },
+  }),
   embeddingColumnEquation: (dimension: number, tokenValue: string, positionValue: string, addedValue: string) =>
     `Dimension ${dimension}: Token vector ${tokenValue} + Position vector ${positionValue} = Added vectors ${addedValue}`,
   logits: 'Next-character logits',
