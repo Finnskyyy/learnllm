@@ -12,6 +12,7 @@ interface DistributionSelectionProps {
   logits: Float64Array;
   settings: DecodingSettings;
   decodingDraft: DecodingSettings;
+  tracedCandidate: CharacterPrediction;
   selectedPrediction?: CharacterPrediction;
   onDecodingDraftChange: (settings: DecodingSettings) => void;
   onReplayWithSettings: () => void;
@@ -28,7 +29,15 @@ function visibleCharacter(character: string): string {
   return character;
 }
 
-function SoftmaxValues({ logits, trace }: { logits: Float64Array; trace: SoftmaxTrace }) {
+function SoftmaxValues({
+  logits,
+  trace,
+  tracedCandidate,
+}: {
+  logits: Float64Array;
+  trace: SoftmaxTrace;
+  tracedCandidate: CharacterPrediction;
+}) {
   return (
     <div className="trace-values-section">
       <p className="softmax-explanation">{inspectorCopy.softmaxExplanation}</p>
@@ -59,7 +68,12 @@ function SoftmaxValues({ logits, trace }: { logits: Float64Array; trace: Softmax
           </thead>
           <tbody>
             {Array.from(logits, (logit, tokenId) => (
-              <tr data-testid="trace-distribution-value" data-token-id={tokenId} key={tokenId}>
+              <tr
+                data-candidate={tokenId === tracedCandidate.tokenId ? 'traced' : undefined}
+                data-testid="trace-distribution-value"
+                data-token-id={tokenId}
+                key={tokenId}
+              >
                 <th scope="row">
                   <span>{decode([tokenId]) === ' ' ? 'space' : decode([tokenId]) === '\n' ? 'newline' : decode([tokenId])}</span>
                   <small>#{tokenId}</small>
@@ -140,13 +154,20 @@ export function DistributionSelection({
   logits,
   settings,
   decodingDraft,
+  tracedCandidate,
   selectedPrediction,
   onDecodingDraftChange,
   onReplayWithSettings,
   replayDisabled,
 }: DistributionSelectionProps) {
   if (station === 'Probabilities') {
-    return <SoftmaxValues logits={logits} trace={softmaxTrace(logits, settings.temperature)} />;
+    return (
+      <SoftmaxValues
+        logits={logits}
+        trace={softmaxTrace(logits, settings.temperature)}
+        tracedCandidate={tracedCandidate}
+      />
+    );
   }
 
   const temperatureTrace = softmaxTrace(logits, settings.temperature);
@@ -157,16 +178,23 @@ export function DistributionSelection({
   return (
     <div className="trace-values-section">
       <h4>{inspectorCopy.selection}</h4>
-      <p className="selected-output-value" data-testid="selected-output-value">
+      <p
+        className="selected-output-value"
+        data-testid="selected-output-value"
+        data-token-id={tracedCandidate.tokenId}
+      >
         {selectedPrediction ? (
           <>
             {inspectorCopy.chosenCharacter}: {visibleCharacter(selectedPrediction.character)}
             {' · '}{inspectorCopy.tokenId(selectedPrediction.tokenId)}
+            {' · '}score before chances (logit) {formatNumber(selectedPrediction.logit)}
             {' · '}{inspectorCopy.probability} {formatNumber(selectedPrediction.probability)}
           </>
         ) : (
           <>
             {inspectorCopy.notYetChosen} {inspectorCopy.mostLikely}: {visibleCharacter(decode([mostLikelyTokenId]))}
+            {' · '}score before chances (logit) {formatNumber(tracedCandidate.logit)}
+            {' · '}{inspectorCopy.probability} {formatNumber(tracedCandidate.probability)}
           </>
         )}
       </p>

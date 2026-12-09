@@ -64,17 +64,24 @@ function DistributionValues({
   title,
   values,
   valueName,
+  tracedCandidate,
 }: {
   title: string;
   values: Float64Array;
   valueName: string;
+  tracedCandidate: CharacterPrediction;
 }) {
   return (
     <div className="trace-values-section">
       <h4>{title}</h4>
       <ol aria-label={title} className="distribution-value-list">
         {Array.from(values, (value, tokenId) => (
-          <li data-testid="trace-distribution-value" key={tokenId}>
+          <li
+            data-candidate={tokenId === tracedCandidate.tokenId ? 'traced' : undefined}
+            data-testid="trace-distribution-value"
+            data-token-id={tokenId}
+            key={tokenId}
+          >
             <span>{visibleCharacter(decode([tokenId]))}</span>
             <span>{inspectorCopy.tokenIdLabel(tokenId)}</span>
             <code aria-label={inspectorCopy.valueForToken(valueName, tokenId)}>{formatEightDecimalNumber(value)}</code>
@@ -171,11 +178,15 @@ export function TraceInspector({
       ? summaries.join(' ')
       : 'No supported character repeats in this message.';
   }, [messageTokenization]);
-  const selectedPrediction = prediction
-    ? temperatureDistribution[prediction.selectedTokenId]
-    : undefined;
+  const selectedPrediction = prediction?.selectedCandidate;
+  const mostLikelyPrediction = temperatureDistribution.reduce(
+    (best, candidate) => candidate.probability > best.probability ? candidate : best,
+    temperatureDistribution[0]!,
+  );
+  const tracedCandidate = selectedPrediction ?? mostLikelyPrediction;
   let stationExplanation: string | null = null;
   let stationExample: string | null = null;
+  let candidateTrace: string | null = null;
   switch (selectedStation) {
     case 'Text':
       stationExplanation = inspectorCopy.inputStationExplanations.text[level];
@@ -208,9 +219,11 @@ export function TraceInspector({
       break;
     case 'Logits':
       stationExplanation = inspectorCopy.outputStationExplanations.logits[level];
+      candidateTrace = `Following ${selectedPrediction ? 'the chosen' : 'the most likely, not-yet-chosen'} character “${visibleCharacter(tracedCandidate.character)}” (token ID ${tracedCandidate.tokenId}): score before chances (logit) ${formatEightDecimalNumber(tracedCandidate.logit)}. The last context position’s final numbers and this character’s learned output weights produce this score.`;
       break;
     case 'Probabilities':
       stationExplanation = inspectorCopy.outputStationExplanations.probabilities[level];
+      candidateTrace = `For the same ${selectedPrediction ? 'chosen' : 'most likely, not-yet-chosen'} character “${visibleCharacter(tracedCandidate.character)}” (token ID ${tracedCandidate.tokenId}), temperature ${settings.temperature} turns that score into chance ${tracedCandidate.probability.toFixed(12)}.`;
       break;
     case 'Selection':
       stationExplanation = inspectorCopy.outputStationExplanations.selection(
@@ -218,6 +231,14 @@ export function TraceInspector({
         selectedPrediction ? visibleCharacter(selectedPrediction.character) : null,
         selectedPrediction?.character === '\n',
       )[level];
+      if (!selectedPrediction) {
+        candidateTrace = `No character has been emitted from this context yet. Greedy decoding would choose “${visibleCharacter(mostLikelyPrediction.character)}” because it has the highest chance, ${mostLikelyPrediction.probability.toFixed(12)}.`;
+      } else if (settings.strategy === 'greedy') {
+        candidateTrace = `Greedy decoding chose “${visibleCharacter(tracedCandidate.character)}” (score ${formatEightDecimalNumber(tracedCandidate.logit)}, chance ${tracedCandidate.probability.toFixed(12)}) because it had the highest chance.`;
+      } else {
+        const sampledLower = tracedCandidate.tokenId !== mostLikelyPrediction.tokenId;
+        candidateTrace = `Seeded sampling with seed ${settings.seed} chose “${visibleCharacter(tracedCandidate.character)}” (score ${formatEightDecimalNumber(tracedCandidate.logit)}, chance ${tracedCandidate.probability.toFixed(12)}). “${visibleCharacter(mostLikelyPrediction.character)}” had the highest chance, ${mostLikelyPrediction.probability.toFixed(12)}; this draw ${sampledLower ? 'chose a lower-probability character' : 'matched the most likely character'}.`;
+      }
       break;
     case 'Layer 1':
     case 'Layer 2':
@@ -297,7 +318,12 @@ export function TraceInspector({
       return (
         <>
           <FinalNormalizedValues values={finalNormalized} position={context.length} />
-          <DistributionValues title={inspectorCopy.logits} values={nextLogits} valueName={inspectorCopy.logitValue} />
+          <DistributionValues
+            title={inspectorCopy.logits}
+            values={nextLogits}
+            valueName={inspectorCopy.logitValue}
+            tracedCandidate={tracedCandidate}
+          />
         </>
       );
     }
@@ -309,6 +335,7 @@ export function TraceInspector({
           logits={nextLogits}
           settings={settings}
           decodingDraft={decodingDraft}
+          tracedCandidate={tracedCandidate}
           onDecodingDraftChange={onDecodingDraftChange}
           onReplayWithSettings={onReplayWithSettings}
           replayDisabled={replayDisabled}
@@ -322,6 +349,7 @@ export function TraceInspector({
         logits={nextLogits}
         settings={settings}
         decodingDraft={decodingDraft}
+        tracedCandidate={tracedCandidate}
         selectedPrediction={selectedPrediction}
         onDecodingDraftChange={onDecodingDraftChange}
         onReplayWithSettings={onReplayWithSettings}
@@ -371,6 +399,11 @@ export function TraceInspector({
         {stationExample && (
           <p className="station-explanation" data-testid="station-worked-example">
             <strong>Worked example: </strong>{stationExample}
+          </p>
+        )}
+        {candidateTrace && (
+          <p className="station-explanation" data-testid="candidate-trace">
+            {candidateTrace}
           </p>
         )}
         {stationContent()}

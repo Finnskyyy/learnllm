@@ -187,6 +187,7 @@
 .final-normalized-explanation { margin: 0 0 10px; color: #66756c; font-size: 10px; line-height: 1.55; }
 .distribution-value-list { max-height: 310px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; overflow-y: auto; }
 .distribution-value-list li { min-width: 0; padding: 7px 9px; display: grid; grid-template-columns: minmax(36px, .7fr) minmax(67px, 1fr) minmax(75px, auto); align-items: center; gap: 7px; border: 1px solid #e7e9e2; border-radius: 7px; background: #fffefa; color: #77827a; font-size: 8px; }
+.distribution-value-list li[data-candidate='traced'] { border-color: #9dc9ac; background: #edf6f0; box-shadow: inset 3px 0 #5c997b; }
 .distribution-value-list li > span:first-child { overflow: hidden; color: #42584b; font-family: SFMono-Regular, Menlo, monospace; text-overflow: ellipsis; white-space: nowrap; }
 .distribution-value-list code { text-align: right; color: #335949; font-size: 9px; }
 .selected-output-value { margin: 0; padding: 13px 15px; border: 1px solid #e4e9e0; border-radius: 9px; background: #fbfcf8; color: #4f6859; font-size: 12px; line-height: 1.6; }
@@ -202,6 +203,8 @@
 .distribution-table thead th { position: sticky; top: 0; background: #f5f7f1; color: #68776d; font-size: 9px; font-weight: 650; }
 .distribution-table tbody th { color: #42584b; font-family: SFMono-Regular, Menlo, monospace; font-size: 10px; font-weight: 600; text-align: left; }
 .distribution-table tbody th small { margin-left: 7px; color: #929a91; font-size: 8px; font-weight: 400; }
+.distribution-table tr[data-candidate='traced'] { background: #edf6f0; }
+.distribution-table tr[data-candidate='traced'] th { box-shadow: inset 3px 0 #5c997b; }
 .distribution-table td { color: #335949; font-family: SFMono-Regular, Menlo, monospace; font-size: 9px; }
 .distribution-table tr:last-child th,
 .distribution-table tr:last-child td { border-bottom: 0; }
