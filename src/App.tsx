@@ -522,6 +522,7 @@ export function App() {
         <TraceInspector
           contextTokenIds={selectedPrediction?.contextTokenIds ?? selectedTurn.tokenization.tokenIds}
           inputText={selectedTurn.tokenization.originalText}
+          message={selectedTurn.prompt}
           model={selectedTurn.model}
           modelDescription={selectedTurn.modelDescription}
           prediction={selectedPrediction}

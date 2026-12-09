@@ -35,6 +35,52 @@ test('compares character, word, and corpus-learned BPE tokens for one text', asy
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
+test('labels spaces and follows the same edited input through all three tokenizers', async ({ page }) => {
+  await page.goto('/');
+
+  const comparison = page.getByRole('region', { name: 'Compare tokenizers' });
+  const input = comparison.getByRole('textbox', { name: 'Text to tokenize' });
+  await input.fill('hi hi!');
+
+  const characters = comparison.getByRole('region', { name: 'Character tokens' });
+  const words = comparison.getByRole('region', { name: 'Word tokens' });
+  const bpe = comparison.getByRole('region', { name: 'BPE tokens' });
+  const appliedMerges = comparison.getByRole('region', { name: 'Merges applied to this text' });
+
+  expect(await characters.getByRole('listitem').allTextContents()).toEqual([
+    '1h', '2i', '3␠space', '4h', '5i', '6!',
+  ]);
+  expect(await words.getByRole('listitem').allTextContents()).toEqual([
+    '1hi', '2␠hi!starts with a space',
+  ]);
+  await expect(characters).toContainText(/chat uses this method/i);
+  await expect(bpe.getByRole('list')).toBeVisible();
+  await expect(bpe.getByRole('listitem').filter({ hasText: /space/ })).toHaveCount(1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  await input.fill('user:');
+  expect(await characters.getByRole('listitem').allTextContents()).toEqual([
+    '1u', '2s', '3e', '4r', '5:',
+  ]);
+  expect(await words.getByRole('listitem').allTextContents()).toEqual(['1user:']);
+  await expect(bpe.getByRole('listitem')).toHaveCount(1);
+  await expect(bpe.getByRole('listitem').first()).toHaveText('1user:');
+  expect(await appliedMerges.getByRole('listitem').allTextContents()).toEqual([
+    '1u+s→us1 occurrence in entered text',
+    '2us+e→use1 occurrence in entered text',
+    '3use+r→user1 occurrence in entered text',
+    '4user+:→user:1 occurrence in entered text',
+  ]);
+  await expect(appliedMerges).toContainText(/neighboring pieces before the merge/i);
+
+  await input.fill('!');
+  await expect(bpe.getByRole('listitem')).toHaveCount(1);
+  await expect(bpe.getByRole('listitem').first()).toContainText('!');
+  await expect(appliedMerges).toContainText('No learned merges apply to this input.');
+  await expect(appliedMerges.getByRole('listitem')).toHaveCount(0);
+});
+
 test('explains each tokenizer and preserves the edited input and results when switching levels', async ({ page }) => {
   await page.goto('/');
   const comparison = page.getByRole('region', { name: 'Compare tokenizers' });
@@ -65,9 +111,9 @@ test('explains each tokenizer and preserves the edited input and results when sw
   await expect(bpe.getByRole('list')).toContainText('user:');
   await expect(appliedMerges).toContainText('user:');
 
-  await expect(characters).toContainText(/Unicode code point/i);
-  await expect(words).toContainText(/Spaces or line breaks/i);
-  await expect(bpe).toContainText(/learned merges/i);
+  await expect(characters).toContainText(/space is a character too/i);
+  await expect(words).toContainText(/space before a word stays attached/i);
+  await expect(bpe).toContainText(/rules learned from the training conversations/i);
   await expect(comparison.getByRole('region', { name: 'Learned BPE merges' }))
     .toContainText(/training conversations/i);
 
@@ -79,13 +125,13 @@ test('explains each tokenizer and preserves the edited input and results when sw
   expect(await input.inputValue()).toBe('user:');
   expect(await visibleResults()).toEqual(resultsBeforeSwitch);
 
-  await input.fill('');
-  await expect(characters).toContainText('Enter text above to see its tokens.');
-  await expect(words).toContainText('Enter text above to see its tokens.');
-  await expect(bpe).toContainText('Enter text above to see its tokens.');
+  await input.fill('!');
+  await expect(characters).toContainText('1 token');
+  await expect(words).toContainText('1 token');
+  await expect(bpe).toContainText('1 token');
   await expect(appliedMerges).toContainText('No learned merges apply to this input.');
   await expect(appliedMerges.getByRole('listitem')).toHaveCount(0);
-  await expect(appliedMerges).toContainText('No text entered.');
+  await expect(appliedMerges).toContainText('Input text');
 });
 
 test('the tokenizer tour stop explains the live comparison at both levels', async ({ page }) => {
@@ -97,7 +143,7 @@ test('the tokenizer tour stop explains the live comparison at both levels', asyn
   }
 
   await expect(tour.getByRole('heading', { level: 2 })).toHaveText('Compare tokenizers');
-  await expect(tour).toContainText(/Compare how characters, words, and learned pieces/i);
+  await expect(tour).toContainText(/numbered boxes show token boundaries/i);
   await page.getByRole('radio', { name: 'Advanced' }).check();
   await expect(tour).toContainText(/corpus frequencies/i);
   await expect(tour).toContainText(/character-level tokenizer/i);

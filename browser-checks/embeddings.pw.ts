@@ -198,3 +198,95 @@ test('distinguishes the full formatted turn from the model context window', asyn
   await expect(inspector.getByTestId('token-id-value')).toHaveCount(92);
   await expect(inspector.getByTestId('context-sequence').getByRole('button')).toHaveCount(64);
 });
+
+test('traces repeated input characters through their IDs and position-specific embeddings', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('textbox', { name: 'Your message' }).fill('Hh☺\nbot: x');
+  await page.getByRole('button', { name: 'Send message' }).click();
+
+  const inspector = page.getByRole('region', { name: 'Trace inspector' });
+  const detail = inspector.getByTestId('station-detail');
+  const workedExample = detail.getByTestId('station-worked-example');
+  const sequence = inspector.getByTestId('context-sequence');
+
+  await expect(inspector.getByTestId('inspector-original-text'))
+    .toHaveText('user: Hh☺\nbot: x\nbot: ');
+  await expect(inspector.getByTestId('inspector-normalized-text'))
+    .toHaveText('user: hh☺\nbot: x\nbot: ');
+  await expect(inspector.getByTestId('inspector-discarded-characters')).toHaveText('☺');
+  await expect(workedExample).toContainText('Your message “Hh☺');
+  await expect(workedExample).toContainText('lowercased to “hh☺');
+  await expect(workedExample).toContainText('bot: x”');
+  await expect(workedExample).toContainText('☺');
+  await inspector.getByRole('button', { name: 'Tokens' }).click();
+  await expect(inspector.getByTestId('token-chip')).toHaveCount(21);
+  await expect(sequence).not.toContainText('☺');
+  await expect(sequence.getByRole('button').nth(6)).toHaveAttribute('data-token-id', '7');
+  await expect(sequence.getByRole('button').nth(7)).toHaveAttribute('data-token-id', '7');
+
+  await expect(workedExample).toContainText('Both h pieces are token ID 7');
+  await expect(inspector.getByTestId('token-chip').nth(6)).toContainText('h');
+  await expect(inspector.getByTestId('token-chip').nth(6)).toContainText('7');
+  await expect(inspector.getByTestId('token-chip').nth(7)).toContainText('h');
+  await expect(inspector.getByTestId('token-chip').nth(7)).toContainText('7');
+  await expect(sequence.getByRole('button').nth(6)).toHaveAttribute('data-token-id', '7');
+  await expect(sequence.getByRole('button').nth(7)).toHaveAttribute('data-token-id', '7');
+
+  await inspector.getByRole('button', { name: 'Token IDs' }).click();
+  await expect(workedExample).toContainText('Both h pieces are token ID 7, at full-turn positions 7 and 8');
+  await expect(inspector.getByTestId('token-id-value').nth(6)).toHaveText('7');
+  await expect(inspector.getByTestId('token-id-value').nth(7)).toHaveText('7');
+
+  await inspector.getByRole('button', { name: 'Select token position 7, h' }).click();
+  await inspector.getByRole('button', { name: 'Embeddings' }).click();
+  await expect(workedExample).toContainText('selected character is “h” at context position 6');
+  await expect(workedExample).toContainText('same learned token row');
+  await expect(workedExample).toContainText('input to layer 1');
+
+  const heatmap = detail.getByLabel('Embedding heatmap');
+  const bounds = await heatmap.boundingBox();
+  expect(bounds).not.toBeNull();
+  const equation = detail.getByTestId('embedding-column-equation');
+  const readSecondDimension = async () => {
+    await heatmap.click({
+      position: { x: bounds!.width * 1.5 / 16, y: bounds!.height / 2 },
+    });
+    const text = await equation.textContent();
+    const values = text?.match(/Token vector (-?\d+\.\d{10}) \+ Position vector (-?\d+\.\d{10}) = Added vectors (-?\d+\.\d{10})/);
+    expect(values).not.toBeNull();
+    return { token: values![1]!, position: values![2]!, sum: values![3]! };
+  };
+  const firstPosition = await readSecondDimension();
+
+  await inspector.getByRole('button', { name: 'Select token position 8, h' }).click();
+  await expect(workedExample).toContainText('selected character is “h” at context position 7');
+  await expect(workedExample).toContainText('same learned token row');
+  const secondPosition = await readSecondDimension();
+
+  expect(secondPosition.token).toBe(firstPosition.token);
+  expect(secondPosition.position).not.toBe(firstPosition.position);
+  expect(secondPosition.sum).not.toBe(firstPosition.sum);
+});
+
+test('keeps the selected message example concise when it contains labels and many repeats', async ({ page }) => {
+  await page.goto('/');
+  const message = 'H'.repeat(100);
+  await page.getByRole('textbox', { name: 'Your message' }).fill(message);
+  await page.getByRole('button', { name: 'Send message' }).click();
+
+  const inspector = page.getByRole('region', { name: 'Trace inspector' });
+  const workedExample = inspector.getByTestId('station-worked-example');
+  await expect(inspector.getByTestId('inspector-original-text'))
+    .toHaveText(`user: ${message}\nbot: `);
+  await expect(workedExample).toContainText('Your message “HH');
+  await expect(workedExample).toContainText('is lowercased to “hh');
+
+  await inspector.getByRole('button', { name: 'Tokens' }).click();
+  await expect(workedExample).toContainText('The first two h pieces are token ID 7, at full-turn positions 7 and 8');
+  expect((await workedExample.textContent())?.length ?? 0).toBeLessThan(500);
+
+  await inspector.getByRole('button', { name: 'Token IDs' }).click();
+  await expect(workedExample).toContainText('The first two h pieces are token ID 7, at full-turn positions 7 and 8');
+  await expect(inspector.getByTestId('token-id-value')).toHaveCount(112);
+  await expect(inspector.getByTestId('context-sequence').getByRole('button')).toHaveCount(64);
+});

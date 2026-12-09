@@ -33,6 +33,7 @@
 .tokenizer-token-index { color: #a0a9a2; font-family: SFMono-Regular, Menlo, monospace; font-size: 8px; }
 .tokenizer-token code,
 .bpe-merge-row code { color: #355f52; font-family: SFMono-Regular, Menlo, monospace; font-size: 10px; white-space: pre; }
+.tokenizer-whitespace-label { color: #78817b; font-size: 8px; white-space: nowrap; }
 .tokenizer-empty { margin: 13px 0 0; color: #959e97; font-size: 10px; line-height: 1.5; }
 .bpe-merges { margin-top: 18px; padding-top: 17px; border-top: 1px solid #ecece7; }
 .bpe-merges-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
