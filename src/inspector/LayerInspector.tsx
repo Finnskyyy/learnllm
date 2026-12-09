@@ -156,6 +156,8 @@ export function LayerInspector({ layer, blockInput, selectedPosition, onSelectPo
     selectedMatrix.matrix.data[clampedCellRow * selectedMatrix.matrix.columns + clampedCellColumn] ?? 0,
   );
   const selectedCellOffset = clampedCellRow * selectedMatrix.matrix.columns + clampedCellColumn;
+  const selectedHead = Math.floor(clampedCellColumn / headWidth);
+  const selectedComponent = clampedCellColumn % headWidth;
   const componentProducts = products.map((product, component) =>
     `${formatEightDecimalNumber(queryValues[component] ?? 0)} × ${formatEightDecimalNumber(keyValues[component] ?? 0)} = ${formatEightDecimalNumber(product)}`,
   ).join('; ');
@@ -168,7 +170,51 @@ export function LayerInspector({ layer, blockInput, selectedPosition, onSelectPo
     }
   }, [onSelectPosition, usesContextPositionRows, usesQueryKeyAxes]);
   let attentionDetail: ExplanationByLevel | undefined;
-  if (selectedStageId === 'query-key-products') {
+  if (selectedStageId === 'normalized-attention') {
+    attentionDetail = layerInspectorCopy.attentionStageExamples.normalization(
+      selectedCellLabel,
+      formatEightDecimalNumber(blockInput.data[selectedCellOffset] ?? 0),
+      selectedCellValue,
+    );
+  } else if (selectedStageId === 'query') {
+    attentionDetail = layerInspectorCopy.attentionStageExamples.query(
+      selectedCellLabel,
+      selectedHead + 1,
+      selectedComponent + 1,
+      selectedCellValue,
+    );
+  } else if (selectedStageId === 'key') {
+    attentionDetail = layerInspectorCopy.attentionStageExamples.key(
+      selectedCellLabel,
+      selectedHead + 1,
+      selectedComponent + 1,
+      selectedCellValue,
+    );
+  } else if (selectedStageId === 'value') {
+    attentionDetail = layerInspectorCopy.attentionStageExamples.value(
+      selectedCellLabel,
+      selectedHead + 1,
+      selectedComponent + 1,
+      selectedCellValue,
+    );
+  } else if (selectedStageId === 'attended-heads') {
+    const attendedIndex = clampedCellRow * width + clampedCellColumn;
+    const attendedWeightIndex = (selectedHead * contextLength + clampedCellRow) * contextLength + key;
+    const attendedValueIndex = key * width + selectedHead * headWidth + selectedComponent;
+    const attendedWeight = layer.attentionWeights.data[attendedWeightIndex] ?? 0;
+    const attendedValue = layer.value.data[attendedValueIndex] ?? 0;
+    attentionDetail = layerInspectorCopy.attentionStageExamples.attendedHead(
+      selectedCellLabel,
+      selectedHead + 1,
+      selectedComponent + 1,
+      key + 1,
+      formatEightDecimalNumber(attendedWeight),
+      formatEightDecimalNumber(attendedValue),
+      formatEightDecimalNumber(attendedWeight * attendedValue),
+      formatEightDecimalNumber(layer.attendedHeads.data[attendedIndex] ?? 0),
+      key <= clampedCellRow,
+    );
+  } else if (selectedStageId === 'query-key-products') {
     attentionDetail = layerInspectorCopy.attentionArithmetic.componentProducts(
       attentionSelection,
       componentProducts,

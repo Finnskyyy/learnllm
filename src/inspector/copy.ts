@@ -206,8 +206,8 @@ export const layerInspectorCopy = Object.freeze({
   blockIntroduction: (layer: 1 | 2, level: 'beginner' | 'advanced') => {
     if (level === 'beginner') {
       return layer === 1
-        ? 'Layer 1 receives each character’s learned token vector added to its learned position vector. A transformer block is one round of processing. Attention compares context positions, then mixes their information; this block has four heads, separate learned views that each do this with their own numbers. The selected step’s axis labels identify its heatmap rows and columns.'
-        : 'Layer 2 receives the 16-number outputs of Layer 1 at each context position. It processes those updated representations again, so the second block can build on patterns the first block found. Its attention uses four heads, separate learned views that compare and mix context positions. Axis labels vary by operation and identify the heatmap’s rows and columns.';
+        ? 'What enters this round? A vector is an ordered list of numbers. Each context position starts with its learned token vector added to its learned position vector: 16 numbers describing its character and place. This transformer block is one round of work: four attention heads—separate views—gather information from earlier positions, then the block processes each position on its own. Its 16-number output goes to Layer 2.'
+        : 'What enters the second round? Layer 2 receives the 16-number outputs of Layer 1 at each context position. This transformer block is another round of work: four attention heads—separate views—gather useful information from earlier positions, then the block processes each position on its own. Its updated rows go on to score the next character.';
     }
     return layer === 1
       ? 'Block 1 input is the context-length × 16 embedding matrix: each row is the token embedding plus its position embedding. The block produces another context-length × 16 matrix. Its attention sublayer reads these incoming rows; the residual path later adds the attention result back to them.'
@@ -321,6 +321,38 @@ export const layerInspectorCopy = Object.freeze({
       });
     },
   }),
+  attentionStageExamples: Object.freeze({
+    normalization: (label: string, input: string, output: string): ExplanationByLevel => Object.freeze({
+      beginner: `Why adjust these numbers first? At ${label}, the input is ${input} and the value after normalization is ${output}. Layer normalization adjusts all 16 numbers in the row using their average and spread, then a learned scale and offset (numbers adjusted during training). The steadier row gives the queries, keys, and values their input.`,
+      advanced: `At ${label}, normalization maps ${input} to ${output}. For the full row, layer normalization subtracts the mean, divides by the square root of variance plus 10⁻⁵, then applies learned scale and bias before the query, key, and value projections.`,
+    }),
+    query: (label: string, head: number, component: number, value: string): ExplanationByLevel => Object.freeze({
+      beginner: `What is this position asking? At ${label}, head ${head}, component ${component} has query value ${value}. A query is a position’s question about which earlier positions may help; its four numbers are compared with each position’s key to make scores.`,
+      advanced: `At ${label}, q[head ${head}, component ${component}] = ${value}. The four query components for this head are dotted with each candidate key to produce the position scores.`,
+    }),
+    key: (label: string, head: number, component: number, value: string): ExplanationByLevel => Object.freeze({
+      beginner: `What can this position offer? At ${label}, head ${head}, component ${component} has key value ${value}. A key is four numbers that describe a position for comparison; the query compares its own four numbers with this key to score how useful the position may be.`,
+      advanced: `At ${label}, k[head ${head}, component ${component}] = ${value}. Each query is compared with this position’s four key components to produce its attention score.`,
+    }),
+    value: (label: string, head: number, component: number, value: string): ExplanationByLevel => Object.freeze({
+      beginner: `What information can this position contribute? At ${label}, head ${head}, component ${component} has value ${value}. A value is the information a position can pass along. Its attention weight—a share of focus—multiplies this number; a zero weight contributes nothing.`,
+      advanced: `At ${label}, v[head ${head}, component ${component}] = ${value}. The attention weight for this key position multiplies this value component; the weighted values are summed into the attended head.`,
+    }),
+    attendedHead: (
+      label: string,
+      head: number,
+      component: number,
+      keyPosition: number,
+      weight: string,
+      value: string,
+      contribution: string,
+      attended: string,
+      allowed: boolean,
+    ): ExplanationByLevel => Object.freeze({
+      beginner: `What did this head gather? At ${label}, head ${head}, component ${component} totals ${attended}. Position ${keyPosition} ${allowed ? 'adds' : 'is later, so adds nothing to'} one part: attention weight ${weight} × value ${value} = ${contribution}. The head adds contributions from the current and earlier positions; the four heads’ results are joined next.`,
+      advanced: `At ${label}, z[head ${head}, component ${component}] = ${attended}. Key position j=${keyPosition} contributes a[h,i,j] × v[h,j,c] = ${weight} × ${value} = ${contribution}${allowed ? '' : ' (future position masked to zero)'}; summing the current and earlier keys gives this attended component. The four head outputs are concatenated next.`,
+    }),
+  }),
   matrixAxes: Object.freeze({
     contextPosition: 'Context position',
     dimension: 'Dimension',
@@ -338,7 +370,7 @@ export const layerInspectorCopy = Object.freeze({
       id: 'normalized-attention',
       label: 'Attention normalization',
       explanation: Object.freeze({
-        beginner: 'Each row is one position’s 16-number representation as it enters this block. Layer normalization adjusts the numbers within that row using its average and spread, then learned scale and offset, so attention can compare positions on a steadier scale. The result feeds the query, key, and value projections.',
+        beginner: 'Why prepare each row before comparing positions? This step adjusts its 16 numbers using the row’s average and spread, then a learned scale and offset (numbers adjusted during training). This is layer normalization; it gives the query, key, and value steps a steadier starting point.',
         advanced: 'For each context-position row x ∈ R^16, layer normalization computes its mean μ and variance σ², then applies (x − μ) / √(σ² + 10⁻⁵) elementwise, followed by learned scale γ and bias β. The context-position × feature matrix feeds W_Q, W_K, and W_V.',
       }),
     },
@@ -346,7 +378,7 @@ export const layerInspectorCopy = Object.freeze({
       id: 'query',
       label: 'Queries',
       explanation: Object.freeze({
-        beginner: 'A query is the question a position asks of the context; a key is a learned description of what a candidate position can offer. The model uses four heads—separate attention views that each learn to compare positions—with four query numbers per head. In this heatmap, each row is a position and the 16 columns contain its four head vectors. Each query is compared with keys to score possible context positions.',
+        beginner: 'What is each position looking for? A query is its question about which earlier positions may help. This step gives each of four attention heads—separate views—four query numbers per position. The next step compares each query with the keys of possible positions.',
         advanced: 'For each normalized row xᵢ ∈ R^16, the learned affine projection qᵢ = W_Qxᵢ + b_Q produces 16 components, split into four contiguous heads of width four. Heatmap rows are positions and columns are query components; q[h,i,c] is dotted with keys for candidate positions.',
       }),
     },
@@ -354,7 +386,7 @@ export const layerInspectorCopy = Object.freeze({
       id: 'key',
       label: 'Keys',
       explanation: Object.freeze({
-        beginner: 'A query is a position’s question about the context; a key is each context position’s learned description of what it can offer. The normalized 16-number row is projected into four attention heads, with four key numbers per head. A query compares its four numbers with a candidate key’s four numbers; matching patterns get a larger score before the future-position mask is applied.',
+        beginner: 'What can each position offer? A key is four numbers that describe it for comparison, for each attention head. The query compares its own four numbers with this key to make a score. A higher score gives that position more attention after the next steps. The future-position mask is applied afterward.',
         advanced: 'The key projection kⱼ = W_Kxⱼ + b_K maps each normalized 16-feature row to four width-4 key vectors. For head h, query i scores candidate key j with the dot product Σ₍c=1…4₎ q[h,i,c]k[h,j,c]. The selected head and query/key positions are controlled below.',
       }),
     },
@@ -362,7 +394,7 @@ export const layerInspectorCopy = Object.freeze({
       id: 'value',
       label: 'Values',
       explanation: Object.freeze({
-        beginner: 'A value is the information a context position can contribute. Attention gives each allowed position a weight, or share of focus; later, each of four heads—separate attention views—multiplies the values by those weights and adds the results. The normalized row becomes four value vectors of four numbers each, and a future position with weight zero contributes nothing.',
+        beginner: 'What information should a position pass along? A value is the information it can contribute, with four numbers for each attention head. Later, the position’s attention weight—a share of focus—multiplies its value; a future position’s zero weight means it adds nothing.',
         advanced: 'The value projection vⱼ = W_Vxⱼ + b_V maps each normalized 16-feature row to four width-4 value vectors. For head h and query i, the attention row weights v[h,j] across keys j; the resulting weighted sum is the head output passed to the attention projection.',
       }),
     },
@@ -370,7 +402,7 @@ export const layerInspectorCopy = Object.freeze({
       id: 'query-key-products',
       label: 'Query · key products',
       explanation: Object.freeze({
-        beginner: 'A head is one of four separate attention views. A query is the question at one position; a key is the learned description for a candidate position. For the selected head and query, the model multiplies matching numbers in its query and each candidate key. The heatmap rows are key positions and its four columns are the component products. The four products for the key selected below add to a raw score; the displayed arithmetic follows that sum through scaling and the mask.',
+        beginner: 'How does the model compare two positions? For the selected head and query, multiply each of its four query numbers by the matching number in a candidate key. Add the four products to get a raw score, a measure of how well they match. The selected trace below follows those products into the score.',
         advanced: 'For selected head h and query i, each key row j displays the four products p[h,i,j,c] = q[h,i,c] × k[h,j,c]. Columns are components c=1…4. The selected key’s products sum to its raw dot product, then divide by √4 before masking; the controls and arithmetic below identify h, i, and j.',
       }),
     },
@@ -378,7 +410,7 @@ export const layerInspectorCopy = Object.freeze({
       id: 'raw-scores',
       label: 'Raw Q · K sums',
       explanation: Object.freeze({
-        beginner: 'A query is the question at one position, and a key describes a candidate context position. For each query and head—a separate attention view—the model adds four matching query–key products to get a raw score, a number measuring how well their vectors match. The heatmap rows are query positions and columns are key positions. These unscaled scores feed the division by √4, then the future-position mask.',
+        beginner: 'How strong is each match before adjustment? Add the four query–key products to get a raw score for each pair of positions. A higher score means a stronger match. The next step divides these scores by 2, then hides future positions.',
         advanced: 'For every head h and pair (i,j), the raw score S[h,i,j] = Σ₍c=1…4₎ q[h,i,c]k[h,j,c] is the sum of the four component products. The heatmap axes are query position × key position. Each score is divided by √dₖ = √4 before the causal mask.',
       }),
     },
@@ -386,7 +418,7 @@ export const layerInspectorCopy = Object.freeze({
       id: 'scaled-scores',
       label: 'Scaled scores before masking',
       explanation: Object.freeze({
-        beginner: 'A query is the question at one position, and a key describes a candidate context position. Their raw score measures how well their vectors match. The model divides each score by √4, which is 2 for the four numbers in one head. Scaling keeps these dot products from growing too large for softmax as a head gets wider. The heatmap pairs each query row with each key column. Next, the causal mask hides positions later than the query.',
+        beginner: 'Why divide the scores? Each raw score is divided by √4 = 2 because a head has four numbers. Scaling keeps scores from growing just because each head uses more numbers. Then the causal mask hides positions later than the query.',
         advanced: 'The scaled score is S_scaled[h,i,j] = S_raw[h,i,j] / √dₖ. This model has dₖ=4, so it divides each raw dot product by 2, retaining the query-position × key-position axes. The causal mask is applied to the scaled scores before softmax.',
       }),
     },
@@ -394,7 +426,7 @@ export const layerInspectorCopy = Object.freeze({
       id: 'masked-scores',
       label: 'Causal mask',
       explanation: Object.freeze({
-        beginner: 'A query is the character position being processed; a key is one possible context position. The causal mask lets a query use keys at its position or earlier and hides every later one. During training, the model practices on example text, and a later character could give away the character it is trying to predict. The selected future score becomes negative infinity, so softmax—the step that turns scores into shares adding to one—gives it zero attention weight.',
+        beginner: 'Can the model look at a later position? No. The causal mask lets a position use itself and earlier positions, then hides later ones. This prevents training from giving away the next character: a hidden score becomes negative infinity (below any ordinary score), so softmax (which turns scores into shares adding to one) gives it zero weight.',
         advanced: 'After scaling, the causal mask sets S_masked[h,i,j] to −∞ whenever j>i; otherwise it preserves S_scaled[h,i,j]. Softmax across each query row therefore assigns a future key exactly zero probability. This prevents target leakage in next-character training; the selected head, query, key, masked score, and weight are shown below.',
       }),
     },
@@ -402,7 +434,7 @@ export const layerInspectorCopy = Object.freeze({
       id: 'attention-weights',
       label: 'Attention weights',
       explanation: Object.freeze({
-        beginner: 'A query is one position’s question about the context; keys are the positions it may consider. Softmax is the step that turns scores into shares adding to one. It gives that query attention weights, or shares of focus, from the scaled scores that survived the mask. The heatmap rows are queries and columns are keys; each row’s weights sum to one. A future key has zero weight. These weights multiply value vectors and feed a head, one of the block’s separate attention views.',
+        beginner: 'How much focus does each allowed position get? Softmax turns the scores that survived the mask into attention weights, or shares that add to one for each query. A future position gets zero. Each share multiplies that position’s value in the next step.',
         advanced: 'For each head h and query i, a[h,i,:] = softmax(S_masked[h,i,:]) normalizes across key positions. The weights on each query row sum to one; a future key at j>i is zero because its masked score is −∞. Each a[h,i,j] weights v[h,j] in the attended-head sum.',
       }),
     },
@@ -410,7 +442,7 @@ export const layerInspectorCopy = Object.freeze({
       id: 'attended-heads',
       label: 'Attended heads',
       explanation: Object.freeze({
-        beginner: 'A value is the learned information a context position can contribute. Each position has attention weights—shares of focus—over the earlier positions it may read. For each of four heads, the model multiplies every allowed position’s four-number value by its share and adds those weighted values. This heatmap has one row per context position and 16 columns grouped as four numbers for each head. The four head results are joined and sent to the attention projection.',
+        beginner: 'What did a head gather? For each head, multiply every allowed position’s four-number value by its attention weight, then add those weighted values. This gives one four-number result per head and position. The four heads’ results are joined in the next step.',
         advanced: 'For head h and query position i, the attended output is z[h,i] = Σⱼ a[h,i,j]v[h,j]: a[h,i,j] is the softmax weight on key position j and v[h,j] is that position’s four-component value vector. The sum is across key positions. The heatmap rows are context positions and its 16 columns concatenate four width-4 head outputs. Concatenated rows feed the learned output projection W_Oz + b_O.',
       }),
     },
