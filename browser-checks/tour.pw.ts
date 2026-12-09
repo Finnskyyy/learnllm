@@ -75,6 +75,36 @@ test('a first visit follows Hi hi! from readable pieces into a live prediction',
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
+test('backtracking resumes the same guided chat before and after its first prediction', async ({ page }) => {
+  await page.goto('/');
+
+  const tour = page.getByRole('region', { name: 'First-visit tour' });
+  for (let index = 0; index < 4; index += 1) {
+    await tour.getByRole('button', { name: 'Next' }).click();
+  }
+  await tour.getByRole('button', { name: 'Try the same message in chat' }).click();
+
+  const turns = page.getByTestId('chat-turn');
+  await expect(turns).toHaveCount(2);
+  await tour.getByRole('button', { name: 'Previous' }).click();
+  const resume = tour.getByRole('button', { name: 'Resume the same chat example' });
+  await expect(resume).toBeEnabled();
+  await resume.click();
+  await expect(turns).toHaveCount(2);
+  const reply = page.getByRole('article', { name: 'bot message' }).last();
+  await expect(page.getByRole('button', { name: 'Next character' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Next character' }).click();
+  const firstCharacter = await reply.getByRole('paragraph').first().textContent();
+  await expect(firstCharacter ?? '').not.toBe('');
+  await expect(tour).toContainText('The model chose');
+  await tour.getByRole('button', { name: 'Previous' }).click();
+  await resume.click();
+  await expect(turns).toHaveCount(2);
+  await expect(reply.getByRole('paragraph').first()).toHaveText(firstCharacter ?? '');
+  await expect(page.getByRole('button', { name: 'Next character' })).toBeVisible();
+});
+
 test('a dismissed reading can be reopened without clearing the current chat', async ({ page }) => {
   await page.goto('/');
 
@@ -97,6 +127,51 @@ test('a dismissed reading can be reopened without clearing the current chat', as
   await expect(page.getByRole('region', { name: 'First-visit tour' })).toBeHidden();
   await page.getByRole('button', { name: 'Read the introduction' }).click();
   await expect(page.getByRole('region', { name: 'First-visit tour' })).toBeVisible();
+});
+
+test('reopening during another reply explains how to resume that reply first', async ({ page }) => {
+  await page.goto('/');
+
+  await page.getByRole('region', { name: 'First-visit tour' })
+    .getByRole('button', { name: 'Dismiss tour' }).click();
+  await page.getByRole('textbox', { name: 'Your message' }).fill('hello');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  const nextCharacter = page.getByRole('button', { name: 'Next character' });
+  await expect(nextCharacter).toBeVisible();
+
+  await page.getByRole('button', { name: 'Read the introduction' }).click();
+  const tour = page.getByRole('region', { name: 'First-visit tour' });
+  for (let index = 0; index < 4; index += 1) {
+    await tour.getByRole('button', { name: 'Next' }).click();
+  }
+
+  await expect(tour).toContainText('A reply is already in progress below.');
+  await expect(tour.getByRole('button', { name: 'Try the same message in chat' })).toBeDisabled();
+  await expect(nextCharacter).toBeVisible();
+  await tour.getByRole('button', { name: 'Dismiss tour' }).click();
+  await expect(nextCharacter).toBeVisible();
+});
+
+test('starting the guided example keeps an unsent chat draft', async ({ page }) => {
+  await page.goto('/');
+
+  await page.getByRole('region', { name: 'First-visit tour' })
+    .getByRole('button', { name: 'Dismiss tour' }).click();
+  const input = page.getByRole('textbox', { name: 'Your message' });
+  await input.fill('keep this draft');
+  await page.getByRole('button', { name: 'Read the introduction' }).click();
+  const tour = page.getByRole('region', { name: 'First-visit tour' });
+  for (let index = 0; index < 4; index += 1) {
+    await tour.getByRole('button', { name: 'Next' }).click();
+  }
+  await tour.getByRole('button', { name: 'Try the same message in chat' }).click();
+
+  const nextCharacter = page.getByRole('button', { name: 'Next character' });
+  for (let index = 0; index < 64 && await nextCharacter.isVisible(); index += 1) {
+    await nextCharacter.click();
+  }
+  await expect(input).toBeVisible();
+  await expect(input).toHaveValue('keep this draft');
 });
 
 const steps = [

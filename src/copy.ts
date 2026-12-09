@@ -20,7 +20,9 @@ export const copy = Object.freeze({
     finish: 'Finish tour',
     readAgain: 'Read the introduction',
     tryMessage: 'Try the same message in chat',
+    resumeExample: 'Resume the same chat example',
     continueStations: 'Continue to station tour',
+    waitingForCurrentReply: 'A reply is already in progress below. Choose “Next character” there until it finishes. Then return here to try “Hi hi!”.',
     exampleInput: 'Hi hi!',
     example: Object.freeze({
       normalized: 'hi hi!',
