@@ -9,6 +9,7 @@ interface LayerInspectorProps {
   layer: TransformerLayerTrace;
   blockInput: Matrix;
   selectedPosition: number;
+  onSelectPosition: (position: number) => void;
   layerNumber: 1 | 2;
 }
 
@@ -37,14 +38,20 @@ function productsForQuery(
   };
 }
 
-export function LayerInspector({ layer, blockInput, selectedPosition, layerNumber }: LayerInspectorProps) {
+function rowPreview(matrix: Matrix, row: number): string {
+  const values = Array.from({ length: Math.min(4, matrix.columns) }, (_, column) =>
+    formatEightDecimalNumber(matrix.data[row * matrix.columns + column] ?? 0));
+  return `${values.join(', ')}${matrix.columns > values.length ? ', …' : ''}`;
+}
+
+export function LayerInspector({ layer, blockInput, selectedPosition, onSelectPosition, layerNumber }: LayerInspectorProps) {
   const [selectedStageId, setSelectedStageId] = useState<LayerStageId>('normalized-attention');
   const [attentionSelection, setAttentionSelection] = useState<AttentionSelection>({
     head: 0,
     query: selectedPosition,
     key: 0,
   });
-  const [heatmapCell, setHeatmapCell] = useState({ row: 0, column: 0 });
+  const [heatmapCell, setHeatmapCell] = useState({ row: selectedPosition, column: 0 });
   const contextLength = layer.normalizedAttention.rows;
   const axes = layerInspectorCopy.matrixAxes;
   const head = attentionSelection.head;
@@ -54,6 +61,7 @@ export function LayerInspector({ layer, blockInput, selectedPosition, layerNumbe
     ?? layerInspectorCopy.stages[0]!;
   const usesQueryKeyAxes = ['raw-scores', 'scaled-scores', 'masked-scores', 'attention-weights']
     .includes(selectedStageId);
+  const usesContextPositionRows = !usesQueryKeyAxes && selectedStageId !== 'query-key-products';
 
   useEffect(() => {
     setAttentionSelection((current) => ({
@@ -62,6 +70,14 @@ export function LayerInspector({ layer, blockInput, selectedPosition, layerNumbe
       key: Math.max(0, Math.min(contextLength - 1, current.key)),
     }));
   }, [contextLength, selectedPosition]);
+
+  useEffect(() => {
+    if (!usesContextPositionRows) return;
+    setHeatmapCell((current) => ({
+      ...current,
+      row: Math.max(0, Math.min(contextLength - 1, selectedPosition)),
+    }));
+  }, [contextLength, selectedPosition, usesContextPositionRows]);
 
   function stageMatrix(): { matrix: Matrix; rowName: string; columnName: string } {
     switch (selectedStageId) {
@@ -107,10 +123,10 @@ export function LayerInspector({ layer, blockInput, selectedPosition, layerNumbe
   }
 
   const selectedMatrix = stageMatrix();
-  const matrixSelection = usesQueryKeyAxes
+  const attentionMatrixSelection = usesQueryKeyAxes
     ? { row: query, column: key }
     : undefined;
-  const selectedHeatmapCell = matrixSelection ?? heatmapCell;
+  const selectedHeatmapCell = attentionMatrixSelection ?? heatmapCell;
   const width = MODEL_DIMENSIONS.width;
   const headWidth = MODEL_DIMENSIONS.headWidth;
   const headOffset = head * headWidth;
@@ -132,6 +148,9 @@ export function LayerInspector({ layer, blockInput, selectedPosition, layerNumbe
   const allowed = key <= query;
   const clampedCellRow = Math.max(0, Math.min(selectedMatrix.matrix.rows - 1, selectedHeatmapCell.row));
   const clampedCellColumn = Math.max(0, Math.min(selectedMatrix.matrix.columns - 1, selectedHeatmapCell.column));
+  const matrixSelection = attentionMatrixSelection ?? (usesContextPositionRows
+    ? { row: clampedCellRow, column: clampedCellColumn }
+    : undefined);
   const selectedCellLabel = `${selectedMatrix.rowName} ${clampedCellRow + 1} · ${selectedMatrix.columnName} ${clampedCellColumn + 1}`;
   const selectedCellValue = formatEightDecimalNumber(
     selectedMatrix.matrix.data[clampedCellRow * selectedMatrix.matrix.columns + clampedCellColumn] ?? 0,
@@ -147,8 +166,9 @@ export function LayerInspector({ layer, blockInput, selectedPosition, layerNumbe
       setAttentionSelection((current) => ({ ...current, query: cell.row, key: cell.column }));
     } else {
       setHeatmapCell(cell);
+      if (usesContextPositionRows) onSelectPosition(cell.row);
     }
-  }, [usesQueryKeyAxes]);
+  }, [onSelectPosition, usesContextPositionRows, usesQueryKeyAxes]);
   let attentionDetail: ExplanationByLevel | undefined;
   if (selectedStageId === 'normalized-attention') {
     attentionDetail = layerInspectorCopy.attentionStageExamples.normalization(
@@ -256,6 +276,43 @@ export function LayerInspector({ layer, blockInput, selectedPosition, layerNumbe
       advanced: layerInspectorCopy.layerOutputDestination(layerNumber, 'advanced'),
     }
     : undefined;
+  const stageExample = selectedStageId === 'attention-projection'
+    ? layerInspectorCopy.stageExamples.attentionProjection(
+      clampedCellRow + 1,
+      clampedCellColumn + 1,
+      rowPreview(layer.attendedHeads, clampedCellRow),
+      selectedCellValue,
+    )
+    : selectedStageId === 'normalized-mlp'
+      ? layerInspectorCopy.stageExamples.normalizedMlp(
+        clampedCellRow + 1,
+        clampedCellColumn + 1,
+        formatEightDecimalNumber(layer.afterAttentionResidual.data[selectedCellOffset] ?? 0),
+        selectedCellValue,
+      )
+      : selectedStageId === 'mlp-pre-activation'
+        ? layerInspectorCopy.stageExamples.mlpPreActivation(
+          clampedCellRow + 1,
+          clampedCellColumn + 1,
+          rowPreview(layer.normalizedMlp, clampedCellRow),
+          selectedCellValue,
+        )
+        : selectedStageId === 'mlp-activation'
+          ? layerInspectorCopy.stageExamples.mlpActivation(
+            clampedCellRow + 1,
+            clampedCellColumn + 1,
+            formatEightDecimalNumber(layer.mlpPreActivation.data[selectedCellOffset] ?? 0),
+            selectedCellValue,
+          )
+          : selectedStageId === 'mlp-projection'
+            ? layerInspectorCopy.stageExamples.mlpProjection(
+              clampedCellRow + 1,
+              clampedCellColumn + 1,
+              rowPreview(layer.mlpActivation, clampedCellRow),
+              selectedCellValue,
+            )
+            : undefined;
+  const question = layerInspectorCopy.stageQuestions[selectedStageId];
 
   return (
     <section aria-label={layerInspectorCopy.region} className="layer-inspector">
@@ -277,6 +334,8 @@ export function LayerInspector({ layer, blockInput, selectedPosition, layerNumbe
         layerNumber={layerNumber}
         residualOperands={residualOperands}
         destination={destination}
+        question={question}
+        stageExample={stageExample}
         selectedCellLabel={selectedCellLabel}
         selectedCellValue={selectedCellValue}
         stage={stage}
