@@ -86,13 +86,23 @@ function chatLearningExplanation(turn: ChatTurn, level: LearningLevel): string {
   const prediction = turn.steps[turn.selectedStepIndex ?? -1];
   if (!prediction) return copy.chatExplanation.waiting[level];
 
-  const character = decode([prediction.selectedTokenId]);
   return copy.chatExplanation.selected(
-    predictionCharacter(character),
+    prediction.selectedCandidate,
     turn.settings.strategy,
-    character === '\n',
+    prediction.selectedCandidate.character === '\n',
     MODEL_DIMENSIONS.contextLength,
+    prediction.topPredictions[0]!,
+    turn.settings.seed,
+    turn.settings.temperature,
   )[level];
+}
+
+function visiblePredictionCandidates(step: GenerationStep) {
+  const candidates = step.topPredictions.slice(0, 3);
+  if (!candidates.some((candidate) => candidate.tokenId === step.selectedCandidate.tokenId)) {
+    candidates.push(step.selectedCandidate);
+  }
+  return candidates;
 }
 
 function formatProbability(probability: number): string {
@@ -407,9 +417,11 @@ export function App() {
                           </span>
                         </div>
                         <div className="prediction-list">
-                          {selectedPrediction.topPredictions.slice(0, 3).map((prediction) => (
+                          {visiblePredictionCandidates(selectedPrediction).map((prediction) => (
                             <div
                               className={`prediction-candidate${prediction.tokenId === selectedPrediction.selectedTokenId ? ' is-selected' : ''}`}
+                              data-testid="prediction-candidate"
+                              data-token-id={prediction.tokenId}
                               key={prediction.tokenId}
                             >
                               <span className="candidate-token">{predictionCharacter(prediction.character)}</span>

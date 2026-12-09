@@ -30,6 +30,105 @@ test('explains selection before and after the first emitted character in both le
   await expect(selection).toHaveText(emittedSelection ?? '');
 });
 
+test('follows the recorded choice from its last-position score through its chance', async ({ page }) => {
+  await page.goto('/');
+
+  const firstTurn = page.getByTestId('chat-turn').first();
+  await firstTurn.getByRole('button', { name: 'Inspect prediction 1' }).click();
+  const chatExplanation = firstTurn.getByRole('region', { name: 'Chat learning explanation' });
+
+  const inspector = page.getByRole('region', { name: 'Trace inspector' });
+  const detail = inspector.getByTestId('station-detail');
+  await inspector.getByRole('button', { name: 'Selection' }).click();
+  const selection = detail.getByTestId('selected-output-value');
+  const tokenId = await selection.getAttribute('data-token-id');
+  expect(tokenId).not.toBeNull();
+  const trace = detail.getByTestId('candidate-trace');
+
+  await inspector.getByRole('button', { name: 'Logits' }).click();
+  const logitRow = detail.locator('[data-testid="trace-distribution-value"][data-candidate="traced"]');
+  await expect(logitRow).toHaveAttribute('data-token-id', tokenId!);
+  const logit = await logitRow.getByLabel(`Logit for token ID ${tokenId}`, { exact: true }).textContent();
+  await expect(trace).toContainText(`score before chances (logit) ${logit}`);
+  await expect(chatExplanation).toContainText(`score before chances (logit) of ${logit}`);
+
+  await inspector.getByRole('button', { name: 'Probabilities' }).click();
+  const probabilityRow = detail.locator('[data-testid="trace-distribution-value"][data-candidate="traced"]');
+  await expect(probabilityRow).toHaveAttribute('data-token-id', tokenId!);
+  const probability = await probabilityRow.getByLabel(`Probability for token ID ${tokenId}`, { exact: true }).textContent();
+  await expect(trace).toContainText(`chance ${probability}`);
+  await expect(chatExplanation).toContainText(`chance of ${probability}`);
+
+  await inspector.getByRole('button', { name: 'Selection' }).click();
+  await expect(selection).toContainText(`score before chances (logit) ${logit}`);
+  await expect(selection).toContainText(`Probability ${probability}`);
+});
+
+test('shows a lower-chance sampled choice in chat and adds it to the next context', async ({ page }) => {
+  await page.goto('/');
+  const tour = page.getByRole('region', { name: 'First-visit tour' });
+  if (await tour.isVisible()) await tour.getByRole('button', { name: 'Dismiss tour' }).click();
+
+  const firstTurn = page.getByTestId('chat-turn').first();
+  const currentExplanation = firstTurn.getByRole('region', { name: 'Chat learning explanation' });
+  await expect(currentExplanation).toContainText('score before chances (logit)');
+  await expect(currentExplanation).toContainText('chance');
+
+  const inspector = page.getByRole('region', { name: 'Trace inspector' });
+  await inspector.getByRole('button', { name: 'Selection' }).click();
+  await inspector.getByLabel('Decoding strategy').selectOption('sample');
+  await inspector.getByLabel('Temperature').fill('1');
+  await inspector.getByLabel('Sampling seed').fill('1');
+  await inspector.getByRole('button', { name: 'Replay with these settings' }).click();
+  await page.getByRole('button', { name: 'Next character' }).click();
+
+  const replay = page.getByTestId('chat-turn').last();
+  const replayExplanation = replay.getByRole('region', { name: 'Chat learning explanation' });
+  await expect(replayExplanation).toContainText('“b” (token ID 1)');
+  await expect(replayExplanation).toContainText('chose a lower-probability character');
+  const sampledCandidate = replay.locator('[data-testid="prediction-candidate"][data-token-id="1"]');
+  await expect(sampledCandidate).toHaveCount(1);
+
+  const detail = inspector.getByTestId('station-detail');
+  const selectedOutput = detail.getByTestId('selected-output-value');
+  const firstChoiceId = await selectedOutput.getAttribute('data-token-id');
+  await expect(firstChoiceId).toBe('1');
+
+  await inspector.getByRole('button', { name: 'Logits' }).click();
+  const logitRow = detail.locator('[data-testid="trace-distribution-value"][data-candidate="traced"]');
+  await expect(logitRow).toHaveAttribute('data-token-id', firstChoiceId!);
+  const logit = await logitRow.getByLabel(`Logit for token ID ${firstChoiceId}`, { exact: true }).textContent();
+  await expect(replayExplanation).toContainText(`score before chances (logit) of ${logit}`);
+
+  await inspector.getByRole('button', { name: 'Probabilities' }).click();
+  const probabilityRow = detail.locator('[data-testid="trace-distribution-value"][data-candidate="traced"]');
+  await expect(probabilityRow).toHaveAttribute('data-token-id', firstChoiceId!);
+  const probability = await probabilityRow.getByLabel(`Probability for token ID ${firstChoiceId}`, { exact: true }).textContent();
+  await expect(replayExplanation).toContainText(`chance of ${probability}`);
+
+  await inspector.getByRole('button', { name: 'Selection' }).click();
+  const candidateTrace = detail.getByTestId('candidate-trace');
+  await expect(candidateTrace).toContainText('chose a lower-probability character');
+  await expect(selectedOutput).toContainText(`score before chances (logit) ${logit}`);
+  await expect(selectedOutput).toContainText(`Probability ${probability}`);
+
+  await page.getByRole('button', { name: 'Next character' }).click();
+  const context = inspector.getByTestId('context-sequence');
+  await expect(context.getByRole('button').last()).toHaveAttribute('data-token-id', firstChoiceId!);
+
+  await page.goto('/');
+  const repeatTour = page.getByRole('region', { name: 'First-visit tour' });
+  if (await repeatTour.isVisible()) await repeatTour.getByRole('button', { name: 'Dismiss tour' }).click();
+  const repeatInspector = page.getByRole('region', { name: 'Trace inspector' });
+  await repeatInspector.getByRole('button', { name: 'Selection' }).click();
+  await repeatInspector.getByLabel('Decoding strategy').selectOption('sample');
+  await repeatInspector.getByLabel('Temperature').fill('1');
+  await repeatInspector.getByLabel('Sampling seed').fill('1');
+  await repeatInspector.getByRole('button', { name: 'Replay with these settings' }).click();
+  await page.getByRole('button', { name: 'Next character' }).click();
+  await expect(repeatInspector.getByTestId('selected-output-value')).toHaveAttribute('data-token-id', '1');
+});
+
 test('replays an earlier prediction with its original model after reset', async ({ page }) => {
   await page.goto('/');
 
