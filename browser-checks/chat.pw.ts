@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.js';
 
 test('opens with a generated example, its next-character prediction, and a prompt box', async ({ page }) => {
   const pageErrors: string[] = [];
@@ -27,18 +27,20 @@ test('switches chat explanations without changing the reply and shares the level
   const tour = page.getByRole('region', { name: 'First-visit tour' });
 
   await expect(beginner).toBeChecked();
+  await expect(tour).toBeHidden();
+  await page.getByRole('button', { name: 'Read the introduction' }).click();
   const exampleReply = page.getByRole('article', { name: 'bot message' }).first();
   const exampleExplanation = exampleReply.getByRole('region', { name: 'Chat learning explanation' });
   const examplePrediction = exampleReply.getByRole('region', { name: 'Next character prediction' });
   const examplePredictionBeforeSwitch = await examplePrediction.innerText();
   await expect(exampleExplanation).toContainText('The prediction panel shows the choices for this step');
-  await expect(tour.getByText(/Send a message/)).toBeVisible();
+  await expect(tour.getByText(/A language model practices on examples of text/)).toBeVisible();
   await beginner.focus();
   await beginner.press('ArrowRight');
   await expect(advanced).toBeChecked();
   await expect(exampleExplanation).toContainText('softmax converts those scores to probabilities');
   await expect.poll(() => examplePrediction.innerText()).toBe(examplePredictionBeforeSwitch);
-  await expect(tour.getByText(/Each step scores/)).toBeVisible();
+  await expect(tour.getByText(/A language model learns patterns by training/)).toBeVisible();
 
   for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) {
     await page.setViewportSize(viewport);

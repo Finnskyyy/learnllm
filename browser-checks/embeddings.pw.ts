@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, openStationTour, test } from './fixtures.js';
 
 test('follows the actual model input through tokens and embeddings', async ({ page }) => {
   await page.goto('/');
@@ -90,8 +90,6 @@ test('stacks the station navigation and selected detail on a phone', async ({ pa
 test('explains the entered text, token IDs, positions, and embedding sum at both levels', async ({ page }) => {
   await page.goto('/');
 
-  const tour = page.getByRole('region', { name: 'First-visit tour' });
-  await tour.getByRole('button', { name: 'Dismiss tour' }).click();
   await page.getByRole('textbox', { name: 'Your message' }).fill('HELLO ☺');
   await page.getByRole('button', { name: 'Send message' }).click();
 
@@ -160,11 +158,11 @@ test('explains the entered text, token IDs, positions, and embedding sum at both
 test('the input tour stop sends the visitor into the embedding explanation', async ({ page }) => {
   await page.goto('/');
 
-  const tour = page.getByRole('region', { name: 'First-visit tour' });
+  const tour = await openStationTour(page);
   await tour.getByRole('button', { name: 'Next' }).click();
   await expect(tour.getByRole('heading', { level: 2 })).toHaveText('Input becomes embeddings');
-  await expect(tour).toContainText('Select a character in Current model context');
-  await expect(tour).toContainText('first two heatmap rows');
+  await expect(tour).toContainText('character’s ID looks up learned values');
+  await expect(tour).toContainText('place in the context');
 
   const inspector = page.getByRole('region', { name: 'Trace inspector' });
   await expect(inspector.getByRole('button', { name: 'Embeddings' })).toHaveAttribute('aria-pressed', 'true');
@@ -179,8 +177,6 @@ test('the input tour stop sends the visitor into the embedding explanation', asy
 
 test('distinguishes the full formatted turn from the model context window', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('region', { name: 'First-visit tour' })
-    .getByRole('button', { name: 'Dismiss tour' }).click();
   await page.getByRole('textbox', { name: 'Your message' }).fill('A'.repeat(80));
   await page.getByRole('button', { name: 'Send message' }).click();
 

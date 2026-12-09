@@ -1,10 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.js';
 
 test('explains selection before and after the first emitted character in both levels', async ({ page }) => {
   await page.goto('/');
 
-  await page.getByRole('region', { name: 'First-visit tour' })
-    .getByRole('button', { name: 'Dismiss tour' }).click();
   await page.getByRole('textbox', { name: 'Your message' }).fill('hello');
   await page.getByRole('button', { name: 'Send message' }).click();
 

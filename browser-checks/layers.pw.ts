@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, openStationTour, test } from './fixtures.js';
 
 const layerStages = [
   ['normalized-attention', 'Attention normalization'],
@@ -107,9 +107,6 @@ test('inspects each layer intermediate and reconciles allowed and masked attenti
 test('explains the first nine operations at both levels and keeps the selected attention trace', async ({ page }) => {
   await page.goto('/');
 
-  const tour = page.getByRole('region', { name: 'First-visit tour' });
-  await tour.getByRole('button', { name: 'Dismiss tour' }).click();
-
   const inspector = page.getByRole('region', { name: 'Trace inspector' });
   await expect(page.getByRole('radio', { name: 'Beginner' })).toBeChecked();
 
@@ -206,8 +203,6 @@ test('explains the first nine operations at both levels and keeps the selected a
 test('explains every later layer operation in both blocks and preserves live residual operands', async ({ page }) => {
   await page.goto('/');
 
-  const tour = page.getByRole('region', { name: 'First-visit tour' });
-  await tour.getByRole('button', { name: 'Dismiss tour' }).click();
   const inspector = page.getByRole('region', { name: 'Trace inspector' });
   const stage = inspector.getByLabel('Layer computation step');
   const explanation = inspector.getByTestId('layer-stage-explanation');
@@ -270,7 +265,7 @@ test('explains every later layer operation in both blocks and preserves live res
 test('the attention tour opens the causal-mask example and explains where to inspect it', async ({ page }) => {
   await page.goto('/');
 
-  const tour = page.getByRole('region', { name: 'First-visit tour' });
+  const tour = await openStationTour(page);
   const tourTitle = tour.getByRole('heading', { level: 2 });
   await expect(tourTitle).toHaveText('Start with a conversation');
   await tour.getByRole('button', { name: 'Next' }).click();
@@ -281,9 +276,9 @@ test('the attention tour opens the causal-mask example and explains where to ins
   const inspector = page.getByRole('region', { name: 'Trace inspector' });
   await expect(tourTitle).toHaveText('Attention reads the context');
   await expect(tour.locator('.first-visit-tour-copy')).toContainText(/future|later/i);
-  await expect(tour.locator('.first-visit-tour-copy')).toContainText('Attended heads');
-  await expect(tour.locator('.first-visit-tour-copy')).toContainText('Layer 1');
-  await expect(tour.locator('.first-visit-tour-copy')).toContainText('Layer 2');
+  await expect(tour.locator('.first-visit-tour-copy'))
+    .toContainText('attention looks back at earlier characters');
+  await expect(tour.locator('.first-visit-tour-copy')).toContainText('Future characters stay hidden');
   await expect(inspector.getByRole('button', { name: 'Layer 1' })).toHaveAttribute('aria-pressed', 'true');
   const stage = inspector.getByLabel('Layer computation step');
   await expect(stage).toHaveValue('normalized-attention');
@@ -301,8 +296,6 @@ test('keeps q/k heatmap, arithmetic controls, and mask explanation on the same p
   await page.goto('/');
 
   const inspector = page.getByRole('region', { name: 'Trace inspector' });
-  await page.getByRole('region', { name: 'First-visit tour' })
-    .getByRole('button', { name: 'Dismiss tour' }).click();
   await inspector.getByRole('button', { name: 'Layer 1' }).click();
   const stage = inspector.getByLabel('Layer computation step');
   await stage.selectOption('masked-scores');

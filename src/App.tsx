@@ -15,7 +15,7 @@ import { decode, tokenize, type Tokenization } from './tokenizer.js';
 import { TRAINING_EXCHANGES } from './training.js';
 import { TraceInspector } from './inspector/TraceInspector.js';
 import { TokenizersComparison } from './TokenizersComparison.js';
-import { FirstVisitTour } from './FirstVisitTour.js';
+import { FirstVisitTour, shouldShowFirstVisitTour } from './FirstVisitTour.js';
 import { LearningLevelControl, useLearningLevel, type LearningLevel } from './learning-level.js';
 
 interface ChatTurn {
@@ -101,6 +101,9 @@ function formatProbability(probability: number): string {
 
 export function App() {
   const { level } = useLearningLevel();
+  const [tourOpen, setTourOpen] = useState(shouldShowFirstVisitTour);
+  const [sandboxBlocked, setSandboxBlocked] = useState(shouldShowFirstVisitTour);
+  const [tourReopenVersion, setTourReopenVersion] = useState(0);
   const [draft, setDraft] = useState('');
   const [activeModel, setActiveModel] = useState(pretrainedModel);
   const [activeModelDescription, setActiveModelDescription] = useState('shipped pretrained model');
@@ -110,7 +113,15 @@ export function App() {
   const [pendingReply, setPendingReply] = useState<PendingReply | null>(null);
   const [selectedTurnIndex, setSelectedTurnIndex] = useState(0);
   const [decodingDraft, setDecodingDraft] = useState<DecodingSettings>(DEFAULT_DECODING_SETTINGS);
+  const [guidedPredictionTurnIndex, setGuidedPredictionTurnIndex] = useState<number | null>(null);
   const continuousTrainingRef = useRef<ContinuousTrainingHandle>(null);
+  const guidedPrediction = guidedPredictionTurnIndex === null
+    ? undefined
+    : turns[guidedPredictionTurnIndex];
+  const guidedPredictionStep = guidedPrediction?.steps[0];
+  const guidedCharacter = guidedPredictionStep
+    ? predictionCharacter(decode([guidedPredictionStep.selectedTokenId]))
+    : null;
 
   function replaceActiveModel(model: TransformerModel, description: string) {
     continuousTrainingRef.current?.cancelTraining();
@@ -127,11 +138,8 @@ export function App() {
     setActiveModelDescription(description);
   }
 
-  function sendMessage(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const prompt = draft;
-    if (!prompt.trim() || pendingReply) return;
-
+  function startReply(prompt: string): number | null {
+    if (!prompt.trim() || pendingReply) return null;
     const tokenization = tokenize(`user: ${prompt}\nbot: `);
     const known = TRAINING_EXCHANGES.some(
       (exchange) => exchange.user === prompt.toLowerCase(),
@@ -160,6 +168,19 @@ export function App() {
     });
     setSelectedTurnIndex(turnIndex);
     setDraft('');
+    return turnIndex;
+  }
+
+  function sendMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    startReply(draft);
+  }
+
+  function startGuidedPrediction() {
+    const turnIndex = startReply(copy.tour.exampleInput);
+    if (turnIndex === null) return;
+    setGuidedPredictionTurnIndex(turnIndex);
+    setSandboxBlocked(false);
   }
 
   function replayReply(turnIndex: number) {
@@ -270,6 +291,18 @@ export function App() {
           </span>
         </a>
         <div className="topbar-tools">
+          {!tourOpen && (
+            <button
+              className="read-introduction-button"
+              onClick={() => {
+                setTourReopenVersion((current) => current + 1);
+                setTourOpen(true);
+              }}
+              type="button"
+            >
+              {copy.tour.readAgain}
+            </button>
+          )}
           <LearningLevelControl />
           <div className="device-badge">
             <span className="device-dot" aria-hidden="true" />
@@ -284,8 +317,20 @@ export function App() {
           <p className="hero-description">{copy.heroDescription}</p>
         </section>
 
-        <FirstVisitTour />
+        <FirstVisitTour
+          canTryExample={!pendingReply}
+          hasMadePrediction={Boolean(guidedPredictionStep)}
+          isOpen={tourOpen}
+          onClose={() => {
+            setTourOpen(false);
+            setSandboxBlocked(false);
+          }}
+          onTryExample={startGuidedPrediction}
+          predictedCharacter={guidedCharacter}
+          reopenVersion={tourReopenVersion}
+        />
 
+        <div className="sandbox-content" hidden={sandboxBlocked}>
         <div className="workspace">
           <section
             className="chat-card"
@@ -311,7 +356,13 @@ export function App() {
 
             <div className="conversation" aria-label={copy.conversationLabel}>
               {turns.map((turn, index) => (
-                <div className="turn" data-testid="chat-turn" key={`${turn.prompt}-${index}`}>
+                <div
+                  className="turn"
+                  data-testid="chat-turn"
+                  data-tour-target={index === guidedPredictionTurnIndex ? 'guided-prediction' : undefined}
+                  key={`${turn.prompt}-${index}`}
+                  tabIndex={index === guidedPredictionTurnIndex ? -1 : undefined}
+                >
                   <article className="message user-message" aria-label={copy.userMessage}>
                     <span className="role-marker">{copy.roleLabels.user}</span>
                     <p>{turn.prompt}</p>
@@ -491,6 +542,7 @@ export function App() {
           ref={continuousTrainingRef}
         />
         <TokenizersComparison />
+        </div>
       </main>
     </div>
   );

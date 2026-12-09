@@ -1,15 +1,15 @@
-import { expect, test } from '@playwright/test';
+import { expect, openStationTour, test } from './fixtures.js';
 
 test('explains logits and probabilities in both levels and guides the reader from the tour', async ({ page }) => {
   await page.goto('/');
 
-  const tour = page.getByRole('region', { name: 'First-visit tour' });
+  const tour = await openStationTour(page);
   await tour.getByRole('button', { name: 'Next' }).click();
   await tour.getByRole('button', { name: 'Next' }).click();
   await tour.getByRole('button', { name: 'Next' }).click();
   await expect(tour.getByRole('heading', { level: 2 })).toHaveText('Probabilities drive selection');
-  await expect(tour).toContainText('In Logits, 16 numbers representing the last character the model read');
-  await expect(tour).toContainText('dividing that amount by the displayed total gives its chance');
+  await expect(tour).toContainText('gives each possible next character a score');
+  await expect(tour).toContainText('The scores become chances');
   const advanced = page.getByRole('radio', { name: 'Advanced' });
   await advanced.check();
   await expect(tour).toContainText('p[k] = exp(z[k] / T - m) / S');

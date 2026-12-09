@@ -1,5 +1,104 @@
 import { expect, test } from '@playwright/test';
 
+test('a first visit follows Hi hi! from readable pieces into a live prediction', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+
+  const tour = page.getByRole('region', { name: 'First-visit tour' });
+  await expect(tour.getByRole('heading', { level: 2 }))
+    .toHaveText('What does a language model learn?');
+  await expect.poll(() => tour.evaluate((element) => element === document.activeElement)).toBe(true);
+  const introduction = tour.locator('.first-visit-tour-description');
+  await expect(introduction).toHaveCSS('font-size', '16px');
+  await expect(introduction).toHaveCSS('color', 'rgb(77, 91, 84)');
+  await expect(page.getByRole('region', { name: 'Start a conversation' })).toBeHidden();
+  await expect(tour).toContainText('Hi hi!');
+
+  const next = tour.getByRole('button', { name: 'Next' });
+  await next.focus();
+  await next.press('Enter');
+  await expect(tour.getByRole('heading', { level: 2 }))
+    .toHaveText('Split the same message into pieces');
+  await expect(tour).toContainText('tokenizer');
+  await expect(tour).toContainText('token');
+  await expect(tour.getByText('hi hi!', { exact: true })).toBeVisible();
+  await expect(tour.getByRole('table', { name: 'Pieces and token IDs for hi hi!' }))
+    .toBeVisible();
+  const pieceTable = tour.getByRole('table', { name: 'Pieces and token IDs for hi hi!' });
+  await expect(pieceTable.getByRole('row').nth(0).getByRole('cell'))
+    .toHaveText(['h', 'i', '␠space', 'h', 'i', '!']);
+  await expect(pieceTable
+    .getByRole('row').nth(1).getByRole('cell'))
+    .toHaveText(['7', '8', '26', '7', '8', '29']);
+
+  await next.press('Enter');
+  await expect(tour.getByRole('heading', { level: 2 })).toHaveText('Look up the piece numbers');
+  await expect(tour).toContainText('vocabulary');
+  await expect(tour).toContainText('7, 8, 26, 7, 8, 29');
+  await expect(tour).toContainText('hi hi!');
+
+  await next.press('Enter');
+  await expect(tour.getByRole('heading', { level: 2 }))
+    .toHaveText('Another model can group characters');
+  await expect(tour).toContainText('hi!');
+
+  await next.press('Enter');
+  await expect(tour.getByRole('heading', { level: 2 }))
+    .toHaveText('How does a model choose what comes next?');
+  await expect(tour).toContainText('patterns learned during training');
+  await expect(tour).toContainText('context');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const introBounds = await tour.boundingBox();
+  expect(introBounds).not.toBeNull();
+  expect(introBounds!.x + introBounds!.width).toBeLessThanOrEqual(390);
+
+  await tour.getByRole('button', { name: 'Try the same message in chat' }).click();
+  await expect(page.getByRole('article', { name: 'user message' }).last()).toContainText('Hi hi!');
+  const reply = page.getByRole('article', { name: 'bot message' }).last();
+  await expect(reply.getByRole('paragraph').first()).toHaveText('');
+
+  const reveal = page.getByRole('button', { name: 'Next character' });
+  await reveal.click();
+  await expect(reply.getByRole('region', { name: 'Next character prediction' })).toBeVisible();
+  const firstCharacter = (await reply.locator('.prediction-selected span').nth(1).innerText())
+    .replace(/^Chosen:\s*/, '')
+    .trim();
+  await expect(reply.getByRole('region', { name: 'Chat learning explanation' }))
+    .toContainText('For the next step, it joins the text the model can read');
+  await reveal.click();
+  const contextEnd = page.getByTestId('context-sequence').getByRole('button').last();
+  await expect(contextEnd).toHaveAttribute('aria-label', new RegExp(firstCharacter));
+
+  await tour.getByRole('button', { name: 'Continue to station tour' }).click();
+  await expect(tour.getByRole('heading', { level: 2 })).toHaveText('Start with a conversation');
+  await expect(tour.boundingBox()).resolves.not.toBeNull();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('a dismissed reading can be reopened without clearing the current chat', async ({ page }) => {
+  await page.goto('/');
+
+  const tour = page.getByRole('region', { name: 'First-visit tour' });
+  await tour.getByRole('button', { name: 'Dismiss tour' }).click();
+  await expect(tour).toBeHidden();
+  await page.getByRole('textbox', { name: 'Your message' }).fill('thanks');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  const currentTurn = page.getByTestId('chat-turn').last();
+  await expect(currentTurn.getByRole('article', { name: 'user message' })).toContainText('thanks');
+
+  await page.getByRole('button', { name: 'Read the introduction' }).click();
+  await expect(tour.getByRole('heading', { level: 2 }))
+    .toHaveText('What does a language model learn?');
+  await expect(page.getByRole('region', { name: 'Start a conversation' })).toBeVisible();
+  await tour.getByRole('button', { name: 'Dismiss tour' }).click();
+  await expect(currentTurn.getByRole('article', { name: 'user message' })).toContainText('thanks');
+
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'First-visit tour' })).toBeHidden();
+  await page.getByRole('button', { name: 'Read the introduction' }).click();
+  await expect(page.getByRole('region', { name: 'First-visit tour' })).toBeVisible();
+});
+
 const steps = [
   ['chat', 'Start with a conversation'],
   ['input-embedding', 'Input becomes embeddings'],
@@ -16,6 +115,14 @@ test('opens each real station target and remembers a completed tour', async ({ p
 
   const tour = page.getByRole('region', { name: 'First-visit tour' });
   const title = tour.getByRole('heading', { level: 2 });
+  for (let index = 0; index < 4; index += 1) {
+    await tour.getByRole('button', { name: 'Next' }).click();
+  }
+  await expect(title).toHaveText('How does a model choose what comes next?');
+  await tour.getByRole('button', { name: 'Try the same message in chat' }).click();
+  await page.getByRole('button', { name: 'Next character' }).click();
+  await tour.getByRole('button', { name: 'Continue to station tour' }).click();
+
   await expect(title).toHaveText(steps[0][1]);
   const tourBounds = await tour.boundingBox();
   expect(tourBounds).not.toBeNull();
@@ -50,6 +157,9 @@ test('opens each real station target and remembers a completed tour', async ({ p
   await page.reload();
   await expect(page.getByRole('region', { name: 'First-visit tour' })).toBeHidden();
   await expect(page.getByRole('textbox', { name: 'Your message' })).toBeVisible();
+  await page.getByRole('button', { name: 'Read the introduction' }).click();
+  await expect(page.getByRole('region', { name: 'First-visit tour' })
+    .getByRole('heading', { level: 2 })).toHaveText('What does a language model learn?');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
