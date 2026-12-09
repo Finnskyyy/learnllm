@@ -223,6 +223,27 @@ export const layerInspectorCopy = Object.freeze({
       ? 'This is the last block. Its updated rows go to final normalization, then the output projection turns the last position into scores for the next character.'
       : 'Layer 2 emits the context-position × 16 hidden matrix. Final layer normalization and the output projection then produce next-character logits from the last context position.';
   },
+  stageQuestions: Object.freeze({
+    'attention-projection': 'How does attention turn the information it gathered into an update?',
+    'attention-residual': 'How does the block keep what it already knew while adding attention’s update?',
+    'normalized-mlp': 'How does this position get ready for its next calculation?',
+    'mlp-pre-activation': 'How does the feed-forward part expand this position’s information?',
+    'mlp-activation': 'Which of these learned signals should continue?',
+    'mlp-projection': 'How does the wider calculation fit back into the block?',
+    'layer-output': 'How does the block combine the two results for this position?',
+  }) as Partial<Record<string, string>>,
+  stageExamples: Object.freeze({
+    attentionProjection: (position: number, dimension: number, gatheredValues: string, value: string) =>
+      `At context position ${position}, the four attention heads provide 16 gathered numbers; the first four are ${gatheredValues}. The learned projection combines them into Dimension ${dimension} = ${value}. This update is added to the block input next.`,
+    normalizedMlp: (position: number, dimension: number, before: string, after: string) =>
+      `At context position ${position}, Dimension ${dimension} changes from ${before} in the attention residual to ${after} after normalization. This normalized row enters the feed-forward calculation.`,
+    mlpPreActivation: (position: number, unit: number, inputs: string, value: string) =>
+      `At context position ${position}, the normalized input starts ${inputs}. The learned expansion makes Feed-forward unit ${unit} equal ${value}; ReLU checks this value next.`,
+    mlpActivation: (position: number, unit: number, before: string, after: string) =>
+      `At context position ${position}, Feed-forward unit ${unit} changes from ${before} to ${after}: max(0, ${before}) = ${after}. The gated row goes to the projection.`,
+    mlpProjection: (position: number, dimension: number, inputs: string, value: string) =>
+      `At context position ${position}, the activated input starts ${inputs}. The learned projection combines its 64 numbers into Dimension ${dimension} = ${value}; this update is added to the attention residual next.`,
+  }),
   residualOperands: (
     kind: 'attention' | 'feed-forward',
     position: number,
