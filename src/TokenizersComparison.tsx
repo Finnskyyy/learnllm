@@ -20,6 +20,12 @@ function showToken(token: string): string {
     .replaceAll('\t', copy.tabSymbol);
 }
 
+function whitespaceLabel(token: string): string | null {
+  if (!token.includes(' ')) return null;
+  if (token === ' ') return copy.spaceLabel;
+  return token.startsWith(' ') ? copy.leadingSpaceLabel : copy.containsSpaceLabel;
+}
+
 interface TokenColumnProps {
   title: string;
   tokens: string[];
@@ -44,6 +50,9 @@ function TokenColumn({ title, tokens, explanation }: TokenColumnProps) {
             <li className="tokenizer-token" key={`${index}-${token}`}>
               <span className="tokenizer-token-index">{index + 1}</span>
               <code>{showToken(token) || copy.emptyToken}</code>
+              {whitespaceLabel(token) && (
+                <span className="tokenizer-whitespace-label">{whitespaceLabel(token)}</span>
+              )}
             </li>
           ))}
         </ol>

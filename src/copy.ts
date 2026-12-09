@@ -71,7 +71,7 @@ export const copy = Object.freeze({
         target: 'tokenizer',
         title: 'Compare tokenizers',
         description: Object.freeze({
-          beginner: 'Compare the character and word methods, then follow the ordered learned merges on your text to reproduce its BPE pieces. The chat uses character tokens.',
+          beginner: 'Use the text box below to try one message. Numbered boxes mark token boundaries, and ␠ means a space. Compare how a character, a word, or BPE pieces represent that same input. Applied BPE rows show neighboring pieces before and after each learned merge. The chat uses character tokens.',
           advanced: 'Compare character and whitespace word boundaries. The merge rows give corpus frequencies and rank order; the applied list shows which ranks match your text. Chat uses a character-level tokenizer.',
         }),
       }),
