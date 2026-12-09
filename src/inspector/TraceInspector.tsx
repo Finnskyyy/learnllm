@@ -160,12 +160,17 @@ export function TraceInspector({
       .filter(([, positions]) => positions.length > 1)
       .slice(0, 1)
       .map(([id, positions]) => {
-        const character = decode([id]);
+        const character = visibleCharacter(decode([id]));
         const count = positions.length;
         const firstPair = positions.slice(0, 2);
-        const place = count === 2 ? `Both ${character} pieces` : `The first two ${character} pieces`;
+        const pieceLabel = character === 'space'
+          ? 'spaces'
+          : character === 'newline'
+            ? 'newlines'
+            : `${character} pieces`;
+        const place = count === 2 ? `Both ${pieceLabel}` : `The first two ${pieceLabel}`;
         const turnPositions = firstPair.map((position) => position + formattedPrefixLength + 1);
-        return `${place} are token ID ${id}, at full-turn positions ${turnPositions.join(' and ')}.`;
+        return `${place} use token ID ${id}, at full-turn positions ${turnPositions.join(' and ')}.`;
       });
     return summaries.length > 0
       ? summaries.join(' ')

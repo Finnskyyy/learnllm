@@ -103,8 +103,8 @@ test('explains the entered text, token IDs, positions, and embedding sum at both
   await expect(inspector.getByTestId('inspector-normalized-text'))
     .toHaveText('user: hello ☺\nbot: ');
   await expect(inspector.getByTestId('inspector-discarded-characters')).toHaveText('☺');
-  await expect(explanation).toContainText('only lowercases it');
-  await expect(explanation).toContainText('34 known characters');
+  await expect(explanation).toHaveText(/^What happens to the text I sent\?/);
+  await expect(explanation).toContainText('34-character vocabulary');
 
   await advanced.check();
   await expect(explanation).toContainText('maps retained characters through the 34-entry vocabulary');
@@ -118,10 +118,10 @@ test('explains the entered text, token IDs, positions, and embedding sum at both
   await expect(explanation).toContainText('preserving sequence order');
   await expect(inspector.getByTestId('token-chip').nth(6)).toContainText('h');
   await beginner.check();
-  await expect(explanation).toContainText('each supported character is one token');
+  await expect(explanation).toHaveText(/^What is one token here\?/);
 
   await inspector.getByRole('button', { name: 'Token IDs' }).click();
-  await expect(explanation).toContainText('place in the full turn, counted from 1');
+  await expect(explanation).toHaveText(/^What does the number under each piece do\?/);
   await expect(inspector.getByTestId('token-id-value').nth(6)).toHaveText('7');
   await expect(inspector.getByTestId('token-id-value').nth(8))
     .toHaveText(await inspector.getByTestId('token-id-value').nth(9).textContent() ?? '');
@@ -149,7 +149,7 @@ test('explains the entered text, token IDs, positions, and embedding sum at both
   expect(Number(equationValues![1]) + Number(equationValues![2])).toBeCloseTo(Number(equationValues![3]), 9);
   await expect(detail.getByTestId('embedding-cell-value')).toHaveText(equationValues![1]!);
   await beginner.check();
-  await expect(explanation).toContainText('An embedding, or vector, is a learned ordered list of 16 numbers');
+  await expect(explanation).toHaveText(/^How does the model use the same character in two places\?/);
   await expect.poll(() => equation.textContent()).toBe(equationBeforeSwitch);
   await expect(inspector.getByRole('button', { name: 'Select token position 7, h' }))
     .toHaveAttribute('aria-pressed', 'true');
@@ -168,7 +168,7 @@ test('the input tour stop sends the visitor into the embedding explanation', asy
   await expect(inspector.getByRole('button', { name: 'Embeddings' })).toHaveAttribute('aria-pressed', 'true');
   const explanation = inspector.getByTestId('station-detail').getByTestId('station-explanation');
   await expect(explanation)
-    .toContainText('An embedding, or vector, is a learned ordered list of 16 numbers');
+    .toHaveText(/^How does the model use the same character in two places\?/);
 
   await page.getByRole('group', { name: 'Explanation level' }).getByRole('radio', { name: 'Advanced' }).check();
   await expect(tour).toContainText('element-wise sum');
@@ -185,13 +185,13 @@ test('distinguishes the full formatted turn from the model context window', asyn
   const explanation = detail.getByTestId('station-explanation');
   await expect(inspector.getByTestId('inspector-original-text'))
     .toHaveText(`user: ${'A'.repeat(80)}\nbot: `);
-  await expect(explanation).toContainText('including the user: and bot: labels');
-  await expect(explanation).toContainText('only the latest 64');
+  await expect(explanation).toHaveText(/^What happens to the text I sent\?/);
+  await expect(inspector.getByTestId('station-worked-example')).toContainText('at most the latest 64');
 
   await inspector.getByRole('button', { name: 'Token IDs' }).click();
   await expect(inspector.getByTestId('token-id-value')).toHaveCount(92);
   await expect(inspector.getByTestId('context-sequence').getByRole('button')).toHaveCount(64);
-  await expect(explanation).toContainText('place in the full turn, counted from 1');
+  await expect(explanation).toHaveText(/^What does the number under each piece do\?/);
 
   await page.getByRole('group', { name: 'Explanation level' }).getByRole('radio', { name: 'Advanced' }).check();
   await expect(explanation).toContainText('position embeddings from 0 at the start of that effective context');
@@ -224,7 +224,7 @@ test('traces repeated input characters through their IDs and position-specific e
   await expect(sequence.getByRole('button').nth(6)).toHaveAttribute('data-token-id', '7');
   await expect(sequence.getByRole('button').nth(7)).toHaveAttribute('data-token-id', '7');
 
-  await expect(workedExample).toContainText('Both h pieces are token ID 7');
+  await expect(workedExample).toContainText('Both h pieces use token ID 7');
   await expect(inspector.getByTestId('token-chip').nth(6)).toContainText('h');
   await expect(inspector.getByTestId('token-chip').nth(6)).toContainText('7');
   await expect(inspector.getByTestId('token-chip').nth(7)).toContainText('h');
@@ -233,7 +233,7 @@ test('traces repeated input characters through their IDs and position-specific e
   await expect(sequence.getByRole('button').nth(7)).toHaveAttribute('data-token-id', '7');
 
   await inspector.getByRole('button', { name: 'Token IDs' }).click();
-  await expect(workedExample).toContainText('Both h pieces are token ID 7, at full-turn positions 7 and 8');
+  await expect(workedExample).toContainText('Both h pieces use token ID 7, at full-turn positions 7 and 8');
   await expect(inspector.getByTestId('token-id-value').nth(6)).toHaveText('7');
   await expect(inspector.getByTestId('token-id-value').nth(7)).toHaveText('7');
 
@@ -282,11 +282,24 @@ test('keeps the selected message example concise when it contains labels and man
   await expect(workedExample).toContainText('is lowercased to “hh');
 
   await inspector.getByRole('button', { name: 'Tokens' }).click();
-  await expect(workedExample).toContainText('The first two h pieces are token ID 7, at full-turn positions 7 and 8');
+  await expect(workedExample).toContainText('The first two h pieces use token ID 7, at full-turn positions 7 and 8');
   expect((await workedExample.textContent())?.length ?? 0).toBeLessThan(500);
 
   await inspector.getByRole('button', { name: 'Token IDs' }).click();
-  await expect(workedExample).toContainText('The first two h pieces are token ID 7, at full-turn positions 7 and 8');
+  await expect(workedExample).toContainText('The first two h pieces use token ID 7, at full-turn positions 7 and 8');
   await expect(inspector.getByTestId('token-id-value')).toHaveCount(112);
   await expect(inspector.getByTestId('context-sequence').getByRole('button')).toHaveCount(64);
+});
+
+test('names repeated spaces in the token ID example', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('textbox', { name: 'Your message' }).fill('x y z');
+  await page.getByRole('button', { name: 'Send message' }).click();
+
+  const inspector = page.getByRole('region', { name: 'Trace inspector' });
+  await inspector.getByRole('button', { name: 'Token IDs' }).click();
+  await expect(inspector.getByTestId('station-worked-example'))
+    .toContainText('Both spaces use token ID 26, at full-turn positions 8 and 10');
+  await expect(inspector.getByTestId('token-id-value').nth(7)).toHaveText('26');
+  await expect(inspector.getByTestId('token-id-value').nth(9)).toHaveText('26');
 });
