@@ -290,7 +290,11 @@ export const ContinuousTraining = forwardRef<ContinuousTrainingHandle, Continuou
             <span>{copy.step(latestStep)} · {snapshots.at(-1) ? formatEightDecimalNumber(snapshots.at(-1)!.loss) : '—'}</span>
           </div>
           <p className="continuous-training-explanation" data-testid="continuous-loss-explanation">
-            {copy.explanations.loss(selectedSnapshotStep)[level]}
+            {copy.explanations.loss(
+              selectedSnapshotStep,
+              selectedSnapshot?.loss ?? null,
+              snapshots[0]?.loss ?? null,
+            )[level]}
           </p>
         </section>
 
@@ -378,7 +382,7 @@ export const ContinuousTraining = forwardRef<ContinuousTrainingHandle, Continuou
           <section className="continuous-training-inspector continuous-training-movers" aria-label={copy.largestChanges}>
             <h3>{copy.largestChanges}</h3>
             <p className="continuous-training-explanation" data-testid="continuous-changes-explanation">
-              {copy.explanations.changes(selectedSnapshotStep)[level]}
+              {copy.explanations.changes(selectedSnapshotStep, changes[0] ?? null)[level]}
             </p>
             {!selectedSnapshot || selectedSnapshot.step === 0 ? (
               <p className="continuous-training-empty">{selectedSnapshot ? copy.noChanges : copy.noSnapshots}</p>

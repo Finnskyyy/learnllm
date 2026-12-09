@@ -22,12 +22,6 @@ interface SlowMotionTrainingProps {
   onModelChange: (model: TransformerModel, description: string) => void;
 }
 
-function bestPrediction(model: TransformerModel) {
-  return forward(model, PROMPT).nextCharacterDistribution.reduce((best, prediction) => (
-    prediction.probability > best.probability ? prediction : best
-  ));
-}
-
 function displayCharacter(character: string): string {
   if (character === '\n') return copy.newlineLabel;
   if (character === ' ') return copy.spaceLabel;
@@ -38,9 +32,10 @@ function formatNumber(value: number): string {
   return value.toFixed(12);
 }
 
-function strongestOutputWeight(gradients: Float64Array): number {
-  let selectedIndex = 0;
-  for (let index = 1; index < gradients.length; index += 1) {
+function strongestOutputWeight(gradients: Float64Array, row: number): number {
+  const firstIndex = row * MODEL_DIMENSIONS.width;
+  let selectedIndex = firstIndex;
+  for (let index = firstIndex + 1; index < firstIndex + MODEL_DIMENSIONS.width; index += 1) {
     if (Math.abs(gradients[index]!) > Math.abs(gradients[selectedIndex]!)) {
       selectedIndex = index;
     }
@@ -70,7 +65,7 @@ export function SlowMotionTraining({
   );
   const defaultWeightIndex = useMemo(
     () => lossAndGradients
-      ? strongestOutputWeight(lossAndGradients.gradients.output.weight.data)
+      ? strongestOutputWeight(lossAndGradients.gradients.output.weight.data, EXAMPLE_TARGET)
       : 0,
     [lossAndGradients],
   );
@@ -82,8 +77,28 @@ export function SlowMotionTraining({
   const weightBefore = walkthroughModel?.parameters.output.weight.data[weightIndex] ?? 0;
   const weightAfter = weightBefore - LEARNING_RATE * selectedGradient;
   const updatedWeight = updatedModel?.parameters.output.weight.data[weightIndex] ?? weightAfter;
-  const prediction = walkthroughModel ? bestPrediction(walkthroughModel) : null;
-  const newPrediction = updatedModel ? bestPrediction(updatedModel) : null;
+  const predictionDistribution = walkthroughModel
+    ? forward(walkthroughModel, PROMPT).nextCharacterDistribution
+    : [];
+  const prediction = predictionDistribution.length === 0
+    ? null
+    : predictionDistribution.reduce((best, current) => (
+      current.probability > best.probability ? current : best
+    ));
+  const knownPrediction = predictionDistribution.find(({ character }) => character === VOCABULARY[EXAMPLE_TARGET]);
+  const targetProbability = knownPrediction?.probability ?? 0;
+  const targetPenalty = -Math.log(Math.max(targetProbability, Number.MIN_VALUE));
+  const updatedDistribution = updatedModel
+    ? forward(updatedModel, PROMPT).nextCharacterDistribution
+    : [];
+  const newPrediction = updatedDistribution.length === 0
+    ? null
+    : updatedDistribution.reduce((best, current) => (
+      current.probability > best.probability ? current : best
+    ));
+  const updatedTargetProbability = updatedDistribution.find(
+    ({ character }) => character === VOCABULARY[EXAMPLE_TARGET],
+  )?.probability;
 
   function resetToSeed() {
     // A fresh object keeps the before and after model versions independent for replay.
@@ -170,6 +185,10 @@ export function SlowMotionTraining({
               <div><dt>{copy.slowMotion.predictionLabel}</dt><dd>{prediction ? displayCharacter(prediction.character) : '—'}</dd></div>
               <div><dt>{copy.slowMotion.targetLabel}</dt><dd>{displayCharacter(decode([EXAMPLE_TARGET]))}</dd></div>
               <div><dt>{copy.slowMotion.probabilityLabel}</dt><dd>{prediction ? `${(prediction.probability * 100).toFixed(2)}%` : '—'}</dd></div>
+              <div>
+                <dt>{copy.slowMotion.targetProbabilityLabel}</dt>
+                <dd><span aria-label={copy.slowMotion.targetProbabilityLabel}>{knownPrediction ? `${(targetProbability * 100).toFixed(8)}%` : '—'}</span></dd>
+              </div>
             </dl>
           </div>
         )}
@@ -186,6 +205,12 @@ export function SlowMotionTraining({
             </p>
             <output className="slow-motion-number" aria-label={copy.slowMotion.lossOutputLabel}>
               {copy.slowMotion.lossPrefix} {lossAndGradients ? formatNumber(lossAndGradients.loss) : '—'}
+            </output>
+            <p className="slow-motion-target-count">
+              {copy.slowMotion.targetPenaltyDescription(displayCharacter(decode([EXAMPLE_TARGET])), (targetProbability * 100).toFixed(2))}
+            </p>
+            <output className="slow-motion-number" aria-label={copy.slowMotion.targetPenaltyLabel}>
+              {copy.slowMotion.targetPenaltyPrefix(displayCharacter(decode([EXAMPLE_TARGET])))} {formatNumber(targetPenalty)}
             </output>
           </div>
         )}
@@ -253,6 +278,12 @@ export function SlowMotionTraining({
             </output>
             <p className="slow-motion-probability">
               {newPrediction ? `${copy.slowMotion.updatedProbabilityPrefix} ${(newPrediction.probability * 100).toFixed(2)}%` : '—'}
+            </p>
+            <p className="slow-motion-probability">
+              {copy.slowMotion.updatedTargetProbabilityPrefix(displayCharacter(decode([EXAMPLE_TARGET])))}{' '}
+              <span aria-label={copy.slowMotion.updatedTargetProbabilityLabel}>
+                {updatedTargetProbability === undefined ? '—' : `${(updatedTargetProbability * 100).toFixed(8)}%`}
+              </span>
             </p>
           </div>
         )}

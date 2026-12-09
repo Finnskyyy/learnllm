@@ -126,7 +126,7 @@ export const copy = Object.freeze({
         target: 'slow-motion',
         title: 'Watch one weight learn',
         description: Object.freeze({
-          beginner: 'Training compares a guess with the known next character. It uses the error to nudge a weight, then makes a fresh guess so you can see the change.',
+          beginner: 'How does one example change a guess? The panel compares the model’s top choice with the known next character “h” and shows how much chance it gave “h”. That chance sets the training penalty and guides a small change to a weight (an adjustable learned number); rerunning “user: hello / bot:” shows the new guess.',
           advanced: 'Reset to seed 1337, then trace hello → hi!: mean loss over 20 shifted targets, one output-weight gradient, the 0.01 × gradient update, and a fresh prediction from the same “user: hello / bot:” prompt.',
         }),
       }),
@@ -134,7 +134,7 @@ export const copy = Object.freeze({
         target: 'worker',
         title: 'Train with the worker',
         description: Object.freeze({
-          beginner: 'The worker repeats small weight updates and saves snapshots along the way. Compare an early and a later snapshot to see how its predictions change.',
+          beginner: 'What changes after repeated practice? The worker repeats small updates and saves snapshots along the way: a Step 0 starting copy, then later copies with new measurements. Compare their average penalty, changed learned numbers, and attention on the same “user: hello / bot:” text to see what the updates changed.',
           advanced: 'The worker records the active model at Step 0, then saves model, loss, and gradient values every 20 updates and when training stops or finishes. Select an earlier snapshot to compare its mean loss, per-weight derivatives, largest changes from the start, and layer 1 head 1 attention on a fixed input; the explanations beside the results show each baseline.',
         }),
       }),
@@ -214,23 +214,23 @@ export const copy = Object.freeze({
     ]),
     phaseExplanations: Object.freeze([
       Object.freeze({
-        beginner: 'The starting model reads “user: hello / bot:” and uses its learned weights (numbers) to score possible next characters. The panel shows its most likely next character and that guess’s estimated chance, called its probability. The example expects “h”. Compare them before changing any weights; Loss checks the whole exchange next.',
+        beginner: 'What character is the model about to type? With “user: hello / bot:” as its context, it scores the 34 characters it can produce. “Model prediction” is its highest-scoring choice and “Chance for most likely character” is that choice’s share of the total chance. This example’s known next character is “h”; its separate chance shows how much probability the model gave the answer we know. Loss next turns the chance for “h” into a penalty and checks all 20 next-character places in the exchange.',
         advanced: 'Run the current model on the prompt “user: hello / bot:”; after Reset, this is the seeded model. Its output layer produces 34 logits, and softmax turns them into a probability for each character. This panel shows the highest-probability character and its probability; the separate target is “h”. Loss next checks the full exchange, not just this one prediction.',
       }),
       Object.freeze({
-        beginner: 'For each character after the first in the shown “user: hello ↵ bot: hi! ↵” sequence, the model tries to predict the next one. Cross-entropy is a penalty: it grows when the expected character gets a small probability. This screen averages that penalty over 20 next-character targets before changing any weight; Backward pass uses that average to find which weights can reduce it.',
+        beginner: 'How far was the model from the example? The known next character is “h”; its cross-entropy penalty is the number below, calculated as minus the log of the chance shown in Prediction. A smaller chance for “h” makes a larger penalty. The “Example loss” averages these penalties over all 20 next-character places in “user: hello ↵ bot: hi! ↵”, so it checks the full exchange rather than one guess. Backward pass uses that average to find which learned numbers could lower it.',
         advanced: 'For the displayed 21-character training sequence “user: hello ↵ bot: hi! ↵”, the model reads the first 20 characters and predicts the following character at each position. The displayed loss is mean negative log probability of those 20 targets across the 34-character vocabulary. It is the scalar objective before any update; Backward pass differentiates this same mean.',
       }),
       Object.freeze({
-        beginner: 'The loss is the score for the whole example. A gradient is a signed sensitivity: it tells whether a small increase in one weight would raise or lower the average loss. The value below is the gradient for one output weight, not a probability. Stochastic gradient descent (SGD) uses the opposite direction when it changes the weight in the next phase.',
+        beginner: 'Which learned number could lower the example’s penalty? A gradient is a signed clue about what would happen if one weight moved a tiny amount. The number below belongs to one output weight: a positive gradient means increasing it would raise the average loss nearby, while a negative one means increasing it would lower the loss. It is not a probability or the amount of the change. Stochastic gradient descent (SGD) uses this direction in the next phase to update the weight.',
         advanced: 'Differentiate the scalar mean loss with respect to the selected element of the output-weight matrix, a 34 × 16 matrix: its row selects an output character and its column selects one of the model’s 16 hidden components. The displayed ∂L/∂w is this element’s gradient. A positive value means increasing it locally raises loss; SGD subtracts the gradient times the learning rate. This value comes from the same 20 targets shown in Loss.',
       }),
       Object.freeze({
-        beginner: 'Choose an output character and one of the model’s 16 internal numbers to inspect an output weight, a learned connection from that number to the character’s score. Those internal numbers are the model’s hidden representation of what it has read. A gradient measures how the average loss would move as this weight changes. The SGD (stochastic gradient descent) rule subtracts this gradient times a learning rate: here, 0.01 sets the size of the step toward lower average loss. The final value is read from the updated model to check the arithmetic, and that model feeds New prediction.',
+        beginner: 'What does one weight change look like? A weight is an adjustable number the model learned; the selected output weight connects one of its 16 internal summary numbers to a character’s score. The equation shows its starting value, then subtracts 0.01 times the signed gradient to get the value read back from the updated model. SGD (stochastic gradient descent) applies the same rule across the model; here, 0.01 is the learning rate that sets the step size. New prediction uses that updated model on the same context so you can see what changed.',
         advanced: 'For the selected output-weight row and hidden component, the panel reads the old weight from the starting model and ∂L/∂w from the displayed mean loss. One SGD step computes w_new = w_old − 0.01 × ∂L/∂w (learning rate η = 0.01); the value read back from the updated parameter must match this arithmetic. The same gradient rule updates every parameter, and the resulting model feeds the next prediction.',
       }),
       Object.freeze({
-        beginner: 'After one stochastic gradient descent (SGD) step—a small weight change guided by the example’s average error—the model reads the same context “user: hello / bot:” again. The panel shows the most likely next character and its probability, the model’s estimated chance for that character. Compare with Prediction to see the immediate effect of one weight change; the loss measured the whole exchange.',
+        beginner: 'Did one update change the guess? The updated model reads “user: hello / bot:” again. Compare the chance for the known next “h” here with its chance in Prediction to see how this one training update changed the answer we know. “Updated prediction” is the character the model would actually add; its chance may belong to a different character. Training can use the known “h” and the rest of the example, while a live reply has to choose without seeing its answer first.',
         advanced: 'Run the one-step updated model on the same prompt “user: hello / bot:” and compare the new argmax and its softmax probability with Prediction. This isolates the immediate effect of one SGD step on the displayed next-character distribution; the training objective itself was averaged across all 20 targets in the exchange.',
       }),
     ]),
@@ -238,10 +238,15 @@ export const copy = Object.freeze({
     contextLabel: 'Context',
     predictionLabel: 'Model prediction',
     targetLabel: 'Training target',
-    probabilityLabel: 'Probability',
+    probabilityLabel: 'Chance for most likely character',
+    targetProbabilityLabel: 'Chance for known next character',
     targetCount: (count: number) => `Averaged over ${count} shifted next-character targets; each character after the first is one target.`,
     lossOutputLabel: 'Example loss',
     lossPrefix: 'Cross-entropy:',
+    targetPenaltyLabel: 'Penalty on known next character',
+    targetPenaltyDescription: (character: string, probability: string) =>
+      `Cross-entropy for the known “${character}”: minus the log of its ${probability}% chance.`,
+    targetPenaltyPrefix: (character: string) => `Cross-entropy for “${character}”:`,
     selectedGradientLabel: 'Selected weight gradient',
     gradientFormula: (character: string, component: number) =>
       `∂L/∂w for output.weight[${character}, ${component}]:`,
@@ -255,6 +260,8 @@ export const copy = Object.freeze({
     updatedPrediction: 'The updated model predicts',
     updatedPredictionLabel: 'Updated prediction',
     updatedProbabilityPrefix: 'Probability:',
+    updatedTargetProbabilityLabel: 'Chance for known next character after update',
+    updatedTargetProbabilityPrefix: (character: string) => `Chance for known “${character}” after update:`,
     exampleContext: 'user: hello / bot:',
   }),
   knownPromptNote: 'Practiced prompt · This question is one of the model’s training examples.',
